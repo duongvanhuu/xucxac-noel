@@ -121,7 +121,8 @@ const TIERS = [
   { p: 0.08, len: [380, 540], h: [26, 34], head: [52, 70], speed: [520, 720], life: [1.4, 1.9], alpha: [1, 1], dust: 48, flash: true },
 ];
 
-export default function ShootingStars() {
+// lite: chế độ đồ hoạ nhẹ — độ nét 1x, sao băng thưa hơn
+export default function ShootingStars({ lite = false }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -154,7 +155,7 @@ export default function ShootingStars() {
     };
 
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = lite ? 1 : Math.min(window.devicePixelRatio || 1, 2);
       W = window.innerWidth;
       H = window.innerHeight;
       cv.width = Math.floor(W * dpr);
@@ -328,7 +329,7 @@ export default function ShootingStars() {
           for (let k = 1; k <= n; k++) later(spawn, k * rand(90, 260));
         }
         scheduleNext();
-      }, rand(0.2, 0.6) * 1000);
+      }, rand(0.2, 0.6) * (lite ? 2000 : 1000));
     };
     // đợt mưa sao băng: 6–9 vệt cùng một hướng, toả từ một vùng trời
     const scheduleShower = (delay) => {
@@ -350,7 +351,7 @@ export default function ShootingStars() {
             k * rand(110, 220)
           );
         }
-        scheduleShower(rand(9, 14) * 1000);
+        scheduleShower(rand(9, 14) * (lite ? 2000 : 1000));
       }, delay);
     };
 
@@ -364,7 +365,7 @@ export default function ShootingStars() {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
     };
-  }, []);
+  }, [lite]);
 
   return <canvas ref={ref} className="meteors" aria-hidden="true" />;
 }

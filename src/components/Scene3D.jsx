@@ -5,7 +5,7 @@ import { HILL_FRONT_PATH } from "../lib/pine.js";
 /* Cảnh trang trí 3D (WebGL): nền tuyết, cây thông, quà, xe tuần lộc… đều dựng trong canvas.
    Three.js được tải riêng (dynamic import) để trang hiện lên nhanh.
    Nếu máy không chạy được WebGL hoặc mất context thì gọi onFail để App dùng bản trang trí SVG. */
-export default function Scene3D({ onFail }) {
+export default function Scene3D({ onFail, quality = "high" }) {
   const canvas = useRef(null);
 
   useEffect(() => {
@@ -20,7 +20,7 @@ export default function Scene3D({ onFail }) {
     import("../three/scene.js")
       .then(({ createScene }) => {
         if (cancelled) return;
-        scene = createScene(el, { hideMainTree: !!config.treeImage });
+        scene = createScene(el, { hideMainTree: !!config.treeImage, quality });
         el.classList.add("is-ready");
       })
       .catch(fail);
@@ -30,7 +30,7 @@ export default function Scene3D({ onFail }) {
       el.removeEventListener("webglcontextlost", fail);
       scene?.dispose();
     };
-  }, [onFail]);
+  }, [onFail, quality]);
 
   // Đồi tuyết SVG chỉ là lớp lót nằm dưới canvas: hiện ngay khi trang mở, rồi bị nền tuyết 3D phủ lên.
   return (

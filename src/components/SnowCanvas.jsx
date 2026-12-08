@@ -3,13 +3,14 @@ import { reduceMotion } from "../lib/hooks.js";
 
 const CONF_COLORS = ["#ffd24a", "#fff8ea", "#2aa35d", "#ffe29a", "#7fc8ff", "#ffffff"];
 
-/* Tuyết rơi + pháo giấy trên một canvas phủ toàn màn hình. ref.burst(x, y) để bắn pháo giấy. */
-const SnowCanvas = forwardRef(function SnowCanvas(_props, ref) {
+/* Tuyết rơi + pháo giấy trên một canvas phủ toàn màn hình. ref.burst(x, y) để bắn pháo giấy.
+   lite: chế độ đồ hoạ nhẹ — độ nét 1x, ít bông tuyết và pháo giấy hơn. */
+const SnowCanvas = forwardRef(function SnowCanvas({ lite = false }, ref) {
   const canvasRef = useRef(null);
   const confetti = useRef([]);
 
   useImperativeHandle(ref, () => ({
-    burst(x, y, count = 150) {
+    burst(x, y, count = lite ? 80 : 150) {
       if (reduceMotion) return;
       for (let i = 0; i < count; i++) {
         const ang = Math.random() * Math.PI * 2;
@@ -189,13 +190,13 @@ const SnowCanvas = forwardRef(function SnowCanvas(_props, ref) {
     };
 
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = lite ? 1 : Math.min(window.devicePixelRatio || 1, 2);
       W = window.innerWidth;
       H = window.innerHeight;
       canvas.width = Math.floor(W * dpr);
       canvas.height = Math.floor(H * dpr);
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const target = reduceMotion ? 0 : Math.round(Math.min(260, (W * H) / 6000));
+      const target = reduceMotion ? 0 : Math.round(lite ? Math.min(120, (W * H) / 12000) : Math.min(260, (W * H) / 6000));
       flakes.length = 0;
       for (let i = 0; i < target; i++) flakes.push(spawn({ kind: pickKind(i, target) }, true));
     };
@@ -296,7 +297,7 @@ const SnowCanvas = forwardRef(function SnowCanvas(_props, ref) {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
     };
-  }, []);
+  }, [lite]);
 
   return <canvas id="sky" ref={canvasRef} aria-hidden="true" />;
 });

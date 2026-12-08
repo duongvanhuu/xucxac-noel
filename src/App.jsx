@@ -3,7 +3,8 @@ import config, { MAX_TASKS, MIN_TASKS, THEMES } from "./config.js";
 import { HOLLY } from "./lib/art.js";
 import { activeRule, availability, cleanList, draw, sanitizeRule, validUsed } from "./lib/game.js";
 import { reduceMotion, useStoredState } from "./lib/hooks.js";
-import { playChime, setMuted as setSoundMuted } from "./lib/sound.js";
+import { autoQuality, rememberLow, validQuality, watchFrames } from "./lib/quality.js";
+import { playChime, setMuted as setSoundMuted, warmUpAudio } from "./lib/sound.js";
 import { HistoryDialog, ResultDialog, SettingsDialog } from "./components/Dialogs.jsx";
 import { Garland, Ground } from "./components/Scenery.jsx";
 import Scene3D from "./components/Scene3D.jsx";
@@ -100,6 +101,11 @@ export default function App() {
   const [history, setHistory] = useStoredState("xxnoel.history.v1", [], validHistory);
   const [muted, setMuted] = useStoredState("xxnoel.muted", false, (v) => (typeof v === "boolean" ? v : undefined));
   const [theme, setTheme] = useStoredState("xxnoel.theme", validTheme(config.theme) || "noel", validTheme);
+  // chất lượng đồ hoạ: người dùng chọn "auto" | "high" | "low"; "auto" tự hạ xuống "low" nếu máy chạy chậm
+  const [qualitySetting, setQualitySetting] = useStoredState("xxnoel.quality", "auto", validQuality);
+  const [autoQ, setAutoQ] = useState(autoQuality);
+  const quality = qualitySetting === "auto" ? autoQ : qualitySetting;
+  const lite = quality === "low";
   const [result, setResult] = useState(null); // { index, pick: { type, value } | null }
   const [announce, setAnnounce] = useState("");
   const [dialog, setDialog] = useState(null); // "settings" | "history" | null
@@ -113,6 +119,26 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.quality = quality;
+  }, [quality]);
+
+  // chế độ tự động: đo khung hình sau màn mở đầu, máy chậm thì chuyển sang đồ hoạ nhẹ và nhớ cho lần sau
+  useEffect(() => {
+    if (qualitySetting !== "auto" || autoQ === "low") return undefined;
+    return watchFrames(() => {
+      rememberLow();
+      setAutoQ("low");
+    });
+  }, [qualitySetting, autoQ]);
+
+  // chuẩn bị âm thanh sau màn mở đầu, lúc trang đang rảnh (tránh khựng ở lần quay đầu tiên)
+  useEffect(() => {
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1));
+    const timer = setTimeout(() => idle(warmUpAudio, { timeout: 3000 }), 4500);
+    return () => clearTimeout(timer);
+  }, []);
 
   const lists = useMemo(
     () => ({ players: storedPlayers ?? DEFAULT_PLAYERS, hometowns: storedTowns ?? DEFAULT_TOWNS }),
@@ -163,10 +189,11 @@ export default function App() {
         <symbol id="holly" viewBox="-50 -34 100 52" dangerouslySetInnerHTML={{ __html: HOLLY }} />
       </svg>
 
-      <Sky sleigh={!use3D} />
-      <SnowCanvas ref={snow} />
+      <Sky sleigh={!use3D} lite={lite} />
+      <SnowCanvas ref={snow} lite={lite} />
       {use3D ? (
-        <Scene3D onFail={disable3D} />
+        // key: đổi chất lượng thì dựng lại cảnh trên canvas mới (khử răng cưa chỉ đặt được lúc tạo WebGL)
+        <Scene3D key={quality} onFail={disable3D} quality={quality} />
       ) : (
         <>
           <Ground />
@@ -265,6 +292,9 @@ export default function App() {
         used={used}
         theme={theme}
         onTheme={setTheme}
+        quality={quality}
+        qualitySetting={qualitySetting}
+        onQuality={setQualitySetting}
         onSave={(next) => {
           setTasks(next.tasks);
           setStoredPlayers(sameList(next.players, DEFAULT_PLAYERS) ? null : next.players);

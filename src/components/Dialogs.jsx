@@ -155,7 +155,19 @@ function GameStatus({ tasks, lists, used, onNewGame }) {
   );
 }
 
-function SettingsForm({ tasks, lists, used, theme, onTheme, onSave, onNewGame, onCancel }) {
+const QUALITY_OPTIONS = [
+  { id: "auto", label: "Tự động" },
+  { id: "high", label: "Đẹp nhất" },
+  { id: "low", label: "Nhẹ (máy yếu)" },
+];
+const qualityHint = (setting, quality) =>
+  setting === "auto"
+    ? `Đang dùng: ${quality === "low" ? "Nhẹ" : "Đẹp nhất"}. Máy chạy chậm sẽ tự chuyển sang Nhẹ.`
+    : setting === "high"
+      ? "Đầy đủ hiệu ứng: bóng đổ, khử răng cưa, độ nét cao."
+      : "Cho laptop yếu hoặc máy chiếu: tắt bóng đổ, giảm độ nét cảnh 3D, ít tuyết và sao băng hơn.";
+
+function SettingsForm({ tasks, lists, used, theme, onTheme, quality, qualitySetting, onQuality, onSave, onNewGame, onCancel }) {
   const [draft, setDraft] = useState(() => tasks.map((t) => ({ ...t })));
   const [playersText, setPlayersText] = useState(() => lists.players.join("\n"));
   const [townsText, setTownsText] = useState(() => lists.hometowns.join("\n"));
@@ -211,6 +223,22 @@ function SettingsForm({ tasks, lists, used, theme, onTheme, onSave, onNewGame, o
             </button>
           ))}
         </div>
+
+        <p className="settings-section">Đồ hoạ</p>
+        <div className="themes">
+          {QUALITY_OPTIONS.map((q) => (
+            <button
+              key={q.id}
+              type="button"
+              className="theme-btn quality-btn"
+              aria-pressed={qualitySetting === q.id}
+              onClick={() => onQuality(q.id)}
+            >
+              {q.label}
+            </button>
+          ))}
+        </div>
+        <p className="s-hint">{qualityHint(qualitySetting, quality)}</p>
 
         <p className="settings-section">Các ô thử thách</p>
         {draft.map((t, i) => (
@@ -317,7 +345,7 @@ function SettingsForm({ tasks, lists, used, theme, onTheme, onSave, onNewGame, o
   );
 }
 
-export function SettingsDialog({ open, tasks, lists, used, theme, onTheme, onSave, onNewGame, onClose }) {
+export function SettingsDialog({ open, tasks, lists, used, theme, onTheme, quality, qualitySetting, onQuality, onSave, onNewGame, onClose }) {
   return (
     <Modal open={open} onClose={onClose} className="settings" labelledBy="settingsTitle">
       <div className="candy">
@@ -327,6 +355,9 @@ export function SettingsDialog({ open, tasks, lists, used, theme, onTheme, onSav
           used={used}
           theme={theme}
           onTheme={onTheme}
+          quality={quality}
+          qualitySetting={qualitySetting}
+          onQuality={onQuality}
           onSave={onSave}
           onNewGame={onNewGame}
           onCancel={onClose}

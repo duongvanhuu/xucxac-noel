@@ -94,7 +94,7 @@ function Sleigh() {
   );
 }
 
-export default function Sky({ sleigh = true }) {
+export default function Sky({ sleigh = true, lite = false }) {
   return (
     <div className="sky" aria-hidden="true">
       <div className="moon" />
@@ -108,7 +108,7 @@ export default function Sky({ sleigh = true }) {
           <path d={STAR} />
         </svg>
       ))}
-      <ShootingStars />
+      <ShootingStars lite={lite} />
       {sleigh && <Sleigh />}
     </div>
   );

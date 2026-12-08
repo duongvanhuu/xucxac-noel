@@ -17,6 +17,8 @@ npm run preview    # xem thử bản build
 - **Áp dụng cho mọi người:** sửa `src/config.js` (tiêu đề, danh sách ô 2–12 mục, giao diện mặc định) rồi deploy lại.
 - **Sửa nhanh tại chỗ:** bấm ⚙ góc trên phải → sửa ô, thêm/xoá ô, đổi giao diện → Lưu.
   Chỉ lưu trên trình duyệt của máy đang mở (localStorage).
+- **Máy yếu bị giật:** ⚙ → **Đồ hoạ** → **Nhẹ (máy yếu)**. Mặc định là **Tự động**: máy chạy chậm sẽ tự chuyển
+  sang Nhẹ (tắt bóng đổ, giảm độ nét cảnh 3D, ít tuyết hơn) và nhớ cho lần mở sau.
 - **Cây thông ảnh thật:** bỏ một file PNG nền trong suốt vào `public/assets/`,
   rồi điền `treeImage: "/assets/ten-file.png"` trong `src/config.js`.
 

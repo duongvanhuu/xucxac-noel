@@ -17,6 +17,15 @@ function audio() {
   return actx;
 }
 
+// Tạo AudioContext sẵn lúc trang đang rảnh: lần tạo đầu tiên chặn trang ~250 ms,
+// nếu để tới lúc bấm QUAY thì vòng quay bị khựng. Context tạo sẵn ở trạng thái "suspended",
+// audio() sẽ resume() nó trong lần bấm QUAY (có thao tác người dùng nên trình duyệt cho phép).
+export function warmUpAudio() {
+  if (actx || muted) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (AC) actx = new AC();
+}
+
 // tiếng "tách" khi kim gạt qua vách ngăn
 export function playTick() {
   const ctx = audio();

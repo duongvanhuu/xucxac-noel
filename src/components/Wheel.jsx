@@ -17,7 +17,9 @@ export const colorIndex = (i, n) => (n % 3 === 1 && i === n - 1 ? 1 : i % 3);
 
 const RAD = Math.PI / 180;
 const mod = (a, m) => ((a % m) + m) % m;
-const easeOut = (t) => 1 - Math.pow(1 - t, 4);
+// đường giảm tốc của vòng quay (≈ easeOutQuart). Vòng quay xoay bằng Web Animations nên chạy trên
+// luồng compositor của trình duyệt: vẫn mượt kể cả khi cảnh 3D đang làm trang bận.
+const SPIN_EASING = "cubic-bezier(.25, 1, .5, 1)";
 
 function splitTitle(title, allowTwo) {
   const text = title.trim();
@@ -108,7 +110,7 @@ const Wheel = forwardRef(function Wheel({ tasks, available, canSpin, onResult, s
   const hubEl = useRef(null);
   const rot = useRef(0);
   const rimEl = useRef(null);
-  const plateEl = useRef(null);
+  const glowEl = useRef(null);
   const busy = useRef(false);
   const [spinning, setSpinning] = useState(false);
   const latest = useRef({ tasks, available, canSpin, onResult });
@@ -136,18 +138,25 @@ const Wheel = forwardRef(function Wheel({ tasks, available, canSpin, onResult, s
     const turns = reduceMotion ? 1 : 5 + Math.floor(Math.random() * 3);
     const to = from + 360 * turns + mod(-winner * step + jitter - from, 360);
     const duration = reduceMotion ? 900 : 5600 + Math.random() * 900;
-    const t0 = performance.now();
     let lastBoundary = Math.floor((from + step / 2) / step);
+    const anim = rotEl.current.animate([{ transform: `rotate(${from}deg)` }, { transform: `rotate(${to}deg)` }], {
+      duration,
+      easing: SPIN_EASING,
+      fill: "forwards",
+    });
     playSleighBells();
 
     let phase = -1;
-    const frame = (now) => {
-      const t = Math.min(1, (now - t0) / duration);
-      setRotation(from + (to - from) * easeOut(t));
+    // mỗi khung hình chỉ ĐỌC góc hiện tại của hoạt ảnh (để gõ tiếng tách, đèn viền, quầng sáng)
+    const frame = () => {
+      const done = anim.playState === "finished";
+      const timing = anim.effect.getComputedTiming();
+      const t = done ? 1 : Math.min(1, (timing.localTime ?? 0) / duration);
+      rot.current = from + (to - from) * (done ? 1 : timing.progress ?? 0);
       // tốc độ quay (0..1) cho quầng sáng + cảnh 3D; đèn viền chạy đuổi theo vòng quay
       const speed = t < 1 ? Math.pow(1 - t, 2) : 0;
       spinState.speed = speed;
-      plateEl.current?.style.setProperty("--speed", speed.toFixed(3));
+      if (glowEl.current) glowEl.current.style.opacity = speed.toFixed(3);
       const p = mod(Math.floor(rot.current / 20), 3);
       if (p !== phase && rimEl.current) {
         phase = p;
@@ -164,13 +173,14 @@ const Wheel = forwardRef(function Wheel({ tasks, available, canSpin, onResult, s
           );
         }
       }
-      if (t < 1) {
+      if (!done) {
         requestAnimationFrame(frame);
         return;
       }
-      setRotation(to);
+      setRotation(to); // giữ góc cuối bằng style rồi mới bỏ hoạt ảnh (không bị giật về góc cũ)
+      anim.cancel();
       spinState.speed = 0;
-      plateEl.current?.style.setProperty("--speed", "0");
+      if (glowEl.current) glowEl.current.style.opacity = "0";
       const index = mod(Math.round(-to / step), n);
       const box = wheelEl.current.getBoundingClientRect();
       latest.current.onResult(index, { x: box.left + box.width / 2, y: box.top + box.height / 2 });
@@ -185,7 +195,8 @@ const Wheel = forwardRef(function Wheel({ tasks, available, canSpin, onResult, s
   useImperativeHandle(ref, () => ({ spin, focus: () => hubEl.current?.focus({ preventScroll: true }) }), [spin]);
 
   return (
-    <div className="plate" ref={plateEl}>
+    <div className="plate">
+      <div className="plate-glow" ref={glowEl} aria-hidden="true" />
       {showWreath && <Wreath />}
       <div className={`wheel${spinning ? " is-spinning" : ""}`} ref={wheelEl} onClick={spin}>
         <svg className="wheel-rot" ref={rotEl} viewBox="-100 -100 200 200" aria-hidden="true">

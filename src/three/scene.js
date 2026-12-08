@@ -22,13 +22,18 @@ function disposeGroup(group) {
   });
 }
 
-export function createScene(canvas, { hideMainTree = false } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+/*
+ * quality: "high" = đầy đủ (bóng đổ, khử răng cưa, độ nét gấp đôi màn Retina, vẽ đủ khung hình lúc có chuyển động);
+ *          "low"  = cho laptop yếu: không bóng đổ, không khử răng cưa, độ nét 1x, luôn ~30 hình/giây.
+ */
+export function createScene(canvas, { hideMainTree = false, quality = "high" } = {}) {
+  const low = quality === "low";
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !low, powerPreference: "high-performance" });
+  const dpr = low ? 1 : Math.min(window.devicePixelRatio || 1, 2);
   renderer.setPixelRatio(dpr);
   renderer.toneMapping = THREE.NeutralToneMapping; // giữ màu đỏ/xanh đậm, không bị bạc màu
   renderer.toneMappingExposure = 1;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !low;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
@@ -44,14 +49,14 @@ export function createScene(canvas, { hideMainTree = false } = {}) {
   const key = new THREE.DirectionalLight("#fff1dc", 2.0);
   key.position.set(-0.6, 0.85, 0.9);
   const moon = new THREE.DirectionalLight("#e6edff", 1.25);
-  moon.castShadow = true;
+  moon.castShadow = !low;
   moon.shadow.bias = -0.0004;
   moon.shadow.normalBias = 1.5;
   moon.shadow.radius = 3;
   const MOON_DIR = new THREE.Vector3(-0.75, 1, -0.15).normalize(); // trăng ở phía trên bên trái
   scene.add(key, moon, moon.target, new THREE.HemisphereLight("#ffffff", "#6b7f9c", 0.5));
 
-  const S = createShared({ shadows: true });
+  const S = createShared({ shadows: !low });
   S.time = { value: 0 };
   S.pixelRatio = { value: dpr };
   S.snowNormal = snowNormal();
@@ -181,7 +186,12 @@ export function createScene(canvas, { hideMainTree = false } = {}) {
   wreath.traverse((o) => (o.castShadow = false));
 
   let plate = null;
+  let plateRect = null;
+  let measureUntil = 0; // đo lại vị trí vòng quay tới thời điểm này
+  let nextMeasure = 0;
+  const remeasure = () => (measureUntil = performance.now() + 400);
   let raf = 0;
+  let disposed = false;
   let last = 0;
   let start = 0;
   const twinkleGroups = () => [trees.giant, trees.main, wreath, garland];
@@ -204,7 +214,7 @@ export function createScene(canvas, { hideMainTree = false } = {}) {
     const el = reduceMotion ? 99 : (now - start) / 1000; // giây kể từ lúc cảnh hiện ra
     const speed = spinState.speed;
     // lúc mở đầu, lúc đang quay và lúc xe tuần lộc bay thì vẽ đủ khung hình; còn lại ~30 hình/giây
-    const busy = el < INTRO_END || speed > 0.01 || dropsBusy || (!reduceMotion && sleighActive(el));
+    const busy = !low && (el < INTRO_END || speed > 0.01 || dropsBusy || (!reduceMotion && sleighActive(el)));
     if (!busy && now - last < 30) return;
     last = now;
     const t = reduceMotion ? 0 : now / 1000;
@@ -217,10 +227,18 @@ export function createScene(canvas, { hideMainTree = false } = {}) {
       obj.scale.setScalar(obj.userData.base * k);
     }
 
-    // vòng nguyệt quế bám theo vị trí vòng quay trong trang
-    if (!plate || !plate.isConnected) plate = document.querySelector(".plate");
+    // vòng nguyệt quế bám theo vị trí vòng quay trong trang. Đọc vị trí (getBoundingClientRect) bắt trình duyệt
+    // tính lại bố cục, nên chỉ đọc lúc mở đầu, khi bố cục có thể đổi (resize, cuộn, font tải xong) và mỗi giây một lần.
+    if (!plate || !plate.isConnected) {
+      plate = document.querySelector(".plate");
+      plateRect = null;
+    }
+    if (plate && (!plateRect || el < 2.6 || now < measureUntil || now > nextMeasure)) {
+      plateRect = plate.getBoundingClientRect();
+      nextMeasure = now + 1000;
+    }
     if (plate) {
-      const r = plate.getBoundingClientRect();
+      const r = plateRect;
       wreath.visible = true;
       wreath.position.set(r.left + r.width / 2, -(r.top + r.height / 2), 0);
       wreath.scale.setScalar(r.width);
@@ -284,19 +302,53 @@ export function createScene(canvas, { hideMainTree = false } = {}) {
 
   let resizeTimer;
   const onResize = () => {
+    remeasure();
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(layout, 120);
+    resizeTimer = setTimeout(() => {
+      layout();
+      remeasure();
+    }, 120);
   };
   const onScroll = () => {
+    remeasure();
     last = 0; // vẽ lại ngay khung hình kế tiếp để vòng nguyệt quế bám sát vòng quay khi cuộn
   };
+  document.fonts?.ready.then(remeasure); // font tải xong có thể đẩy vòng quay xuống
   layout();
+  // "Làm nóng" GPU trong màn mở đầu: biên dịch sẵn shader của mọi vật thể, kể cả vật đang ẩn (quà rơi, bụi tuyết,
+  // xe tuần lộc…), rồi vẽ thử cả cảnh một lần vào đúng 1 điểm ảnh. Nếu để tới lần đầu chúng hiện ra mới làm,
+  // trình duyệt phải hỏi GPU hàng trăm lần liền → trang khựng cả giây trên laptop yếu.
+  const showAll = () => {
+    const hidden = [];
+    scene.traverse((o) => {
+      if (!o.visible) {
+        hidden.push(o);
+        o.visible = true;
+      }
+    });
+    return () => hidden.forEach((o) => (o.visible = false));
+  };
+  let restore = showAll();
+  const warm = renderer.compileAsync(scene, camera); // biên dịch song song, không chặn trang
+  restore();
+  warm
+    .then(() => {
+      if (disposed) return;
+      restore = showAll();
+      renderer.setScissorTest(true);
+      renderer.setScissor(0, 0, 1, 1);
+      renderer.render(scene, camera);
+      renderer.setScissorTest(false);
+      restore();
+    })
+    .catch(() => {});
   window.addEventListener("resize", onResize);
   window.addEventListener("scroll", onScroll, { passive: true });
   raf = requestAnimationFrame(frame);
 
   return {
     dispose() {
+      disposed = true;
       cancelAnimationFrame(raf);
       clearTimeout(resizeTimer);
       window.removeEventListener("resize", onResize);
@@ -311,6 +363,7 @@ export function createScene(canvas, { hideMainTree = false } = {}) {
       envTarget.dispose();
       pmrem.dispose();
       renderer.dispose();
+      renderer.forceContextLoss(); // trả GPU ngay (khi đổi chất lượng, cảnh được dựng lại trên canvas mới)
     },
   };
 }
