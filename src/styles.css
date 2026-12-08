@@ -900,6 +900,7 @@ body {
   opacity: 0; transition: opacity 1.6s ease;
 }
 .nightsky.is-ready, .twinkle.is-ready, .nightland.is-ready { opacity: 1; }
+.nightland { top: auto; height: 0; } /* chỉ cao bằng phần núi (NightSky.jsx đặt chiều cao), neo ở đáy */
 .twinkle { transition-delay: .3s; }
 /* trăng lưỡi liềm: không viền sáng quanh cả đĩa (phần tối chỉ còn ánh tro), quầng nhỏ và lệch về phía sáng */
 /* Đêm tuyết: lõi Ngân Hà ở bên phải nên trăng luôn ở trên bên trái, giữa thẻ logo và tiêu đề */

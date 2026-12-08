@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { drawMoon, drawStarfield } from "../lib/nightsky.js";
 import { seeded } from "../lib/pine.js";
-import { LandImage, SkyImage, Twinkle, useNightSky } from "./NightSky.jsx";
+import { Twinkle, useNightSky } from "./NightSky.jsx";
 import ShootingStars from "./ShootingStars.jsx";
 
 /*
@@ -153,15 +153,17 @@ function Sleigh() {
 
 // Đêm tuyết: thứ tự lớp — trời → trăng → sao sáng → sao băng → xe tuần lộc → núi (núi che sao băng rơi thấp)
 function NightLayers({ sleigh, lite }) {
-  const night = useNightSky(lite);
+  const skyRef = useRef(null);
+  const landRef = useRef(null);
+  const night = useNightSky(lite, skyRef, landRef);
   return (
     <>
-      <SkyImage night={night} />
+      <canvas className="nightsky" ref={skyRef} />
       <Moon crescent />
       <Twinkle night={night} lite={lite} />
       <ShootingStars lite={lite} />
       {sleigh && <Sleigh />}
-      <LandImage night={night} />
+      <canvas className="nightland" ref={landRef} />
     </>
   );
 }

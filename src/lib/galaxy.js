@@ -10,6 +10,7 @@
  * Màu được cộng bằng số thực rồi mới đổi ra RGBA kèm nhiễu dither: không chồng gradient canvas mờ
  * (trình duyệt dither theo lưới cố định, lộ vân ô vuông trên nền trời tối).
  */
+import { clamp01, smooth } from "./math.js";
 import { seeded } from "./pine.js";
 
 const TAU = Math.PI * 2;
@@ -17,15 +18,10 @@ export const BRIGHT_STRIDE = 6; // x, y, cỡ (CSS px), độ sáng, màu (chỉ
 
 // màu sao: trắng, trắng xanh, xanh, vàng nhạt, vàng cam, cam
 export const STAR_TINTS = ["255,255,255", "214,226,255", "184,204,255", "255,240,214", "255,214,160", "255,178,112"];
-const TINT_RGB = STAR_TINTS.map((s) => s.split(",").map(Number));
+export const TINT_RGB = STAR_TINTS.map((s) => s.split(",").map(Number));
 const TINT_WEIGHTS = [0.35, 0.25, 0.08, 0.18, 0.1, 0.04];
 const ORANGE = 5;
 
-const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const smooth = (e0, e1, x) => {
-  const t = clamp01((x - e0) / (e1 - e0));
-  return t * t * (3 - 2 * t);
-};
 
 /* ---------- nhiễu (value noise băm số nguyên, tất định) ---------- */
 function hash(ix, iy, seed) {
@@ -319,6 +315,15 @@ function gauss(rnd) {
   return Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(TAU * rnd());
 }
 
+// độ nét ảnh trời: tối đa 2x (chế độ nhẹ 1x); màn hình rất lớn (5K, 8K…) giảm bớt để không vượt số điểm ảnh
+// của 4K — vừa bộ nhớ (mỗi điểm ảnh 4 byte, mỗi lớp) vừa thời gian tính
+const MAX_SKY_PIXELS = 3840 * 2160;
+export function skyDpr(W, H, deviceDpr = 1, lite = false) {
+  if (lite) return 1;
+  const d = Math.min(deviceDpr || 1, 2);
+  return W * H * d * d > MAX_SKY_PIXELS ? Math.max(0.5, Math.sqrt(MAX_SKY_PIXELS / (W * H))) : d;
+}
+
 // hai lần đo khung nhìn cho cùng một ảnh trời? (cùng cỡ nhưng khác độ nét — kéo sang màn hình khác — phải vẽ lại)
 export const sameView = (a, b) => !!a && !!b && a.W === b.W && a.H === b.H && a.dpr === b.dpr;
 
@@ -522,7 +527,8 @@ export function renderNightSky(W, H, { dpr = 1, lite = false, seed = 1225 } = {}
     stars++;
   };
   const sizeK = Math.max(0.75, Math.min(1.2, H / 900));
-  const nBright = Math.round(((W * H) / 7000) * (lite ? 0.7 : 1));
+  // ~200 ở màn hình máy chiếu; có trần để TV 4K không phải vẽ cả nghìn sao lấp lánh mỗi khung hình
+  const nBright = Math.min(Math.round(((W * H) / 7000) * (lite ? 0.7 : 1)), lite ? 220 : 320);
   for (let i = 0; i < nBright; i++) {
     let x;
     let y;

@@ -35,13 +35,17 @@ export function useStoredState(key, fallback, validate) {
   return [value, set];
 }
 
+// bề rộng khung nhìn không tính thanh cuộn. Không dùng innerWidth: trên điện thoại innerWidth nở theo nội dung,
+// dây kim tuyến rộng theo nó sẽ giữ trang rộng hơn màn hình (phải cuộn ngang, trang bị thu nhỏ)
+const viewWidth = () => document.documentElement.clientWidth || window.innerWidth;
+
 export function useWindowWidth() {
-  const [width, setWidth] = useState(() => window.innerWidth);
+  const [width, setWidth] = useState(viewWidth);
   useEffect(() => {
     let timer;
     const onResize = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => setWidth(window.innerWidth), 120);
+      timer = setTimeout(() => setWidth(viewWidth()), 120);
     };
     window.addEventListener("resize", onResize);
     return () => {

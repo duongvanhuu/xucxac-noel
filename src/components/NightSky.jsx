@@ -1,56 +1,56 @@
 import { useEffect, useRef, useState } from "react";
-import { BRIGHT_STRIDE, STAR_TINTS, renderNightSky, sameView } from "../lib/galaxy.js";
+import { BRIGHT_STRIDE, TINT_RGB, renderNightSky, sameView, skyDpr } from "../lib/galaxy.js";
 import { reduceMotion } from "../lib/hooks.js";
+import { createSkyJobs } from "../lib/skyjob.js";
 
 /*
  * Trời đêm của giao diện Đêm tuyết (xem lib/galaxy.js):
- *   useNightSky — nhờ Web Worker tính ảnh trời / núi / sao sáng, tính lại khi đổi cỡ màn hình
- *   SkyImage    — Ngân Hà + sao li ti (canvas tĩnh)
+ *   useNightSky — nhờ Web Worker tính ảnh trời / núi / sao sáng (lib/skyjob.js điều phối), vẽ thẳng lên hai canvas
+ *                 trời và núi rồi bỏ bộ đệm điểm ảnh; tính lại khi đổi cỡ hoặc đổi độ nét màn hình
  *   Twinkle     — sao sáng lấp lánh (~24 hình/giây; chế độ nhẹ / giảm chuyển động thì đứng yên)
- *   LandImage   — dãy núi tuyết xa (canvas tĩnh, nằm trên sao băng)
  */
 
-export function useNightSky(lite) {
-  const [night, setNight] = useState(null);
+// đặt ảnh RGBA lên canvas, đúng độ phân giải của ảnh
+function put(cv, img) {
+  if (!cv || !img.width || !img.height) return;
+  cv.width = img.width;
+  cv.height = img.height;
+  cv.getContext("2d").putImageData(new ImageData(img.data, img.width, img.height), 0, 0);
+  cv.classList.add("is-ready");
+}
+
+// skyRef / landRef: canvas Ngân Hà + sao li ti, và canvas núi (chỉ cao bằng phần núi, neo ở đáy màn hình)
+export function useNightSky(lite, skyRef, landRef) {
+  const [night, setNight] = useState(null); // chỉ giữ phần nhẹ: sao sáng + kích thước
 
   useEffect(() => {
-    let alive = true;
-    let last = null; // yêu cầu mới nhất: kết quả của yêu cầu cũ hơn thì bỏ
-    let seq = 0;
     let timer = 0;
-    let worker = null;
     let mq = null;
+    let last = null;
 
-    const accept = (r) => {
-      if (!alive || !last || r.id !== last.id) return;
-      setNight({ ...r, W: last.W, H: last.H, dpr: last.dpr });
-    };
-    // không có worker (hoặc worker lỗi): tính ngay trên luồng chính
-    const direct = (msg) =>
-      setTimeout(() => {
-        if (alive && last === msg) accept({ id: msg.id, ...renderNightSky(msg.W, msg.H, msg) });
-      }, 0);
+    const jobs = createSkyJobs({
+      makeWorker: () => new Worker(new URL("../lib/galaxy.worker.js", import.meta.url), { type: "module" }),
+      compute: (msg) => renderNightSky(msg.W, msg.H, msg),
+      onResult: (r, msg) => {
+        put(skyRef.current, r.sky);
+        const land = landRef.current;
+        if (land) {
+          put(land, r.land);
+          land.style.height = `${(r.land.height / r.sky.height) * 100}%`;
+        }
+        setNight({ bright: r.bright, W: msg.W, H: msg.H, dpr: msg.dpr });
+      },
+    });
 
-    try {
-      worker = new Worker(new URL("../lib/galaxy.worker.js", import.meta.url), { type: "module" });
-      worker.onmessage = (e) => accept(e.data);
-      worker.onerror = (e) => {
-        e.preventDefault?.();
-        worker?.terminate();
-        worker = null;
-        if (last) direct(last);
-      };
-    } catch {
-      worker = null;
-    }
-
-    // độ nét đọc lại mỗi lần: kéo cửa sổ từ laptop sang máy chiếu thì vẽ lại đúng độ nét màn hình mới
+    // đo phần nhìn thấy (không tính thanh cuộn, giống hộp .sky); độ nét đọc lại mỗi lần:
+    // kéo cửa sổ từ laptop sang máy chiếu thì vẽ lại đúng độ nét màn hình mới
     const request = () => {
-      const view = { W: window.innerWidth, H: window.innerHeight, dpr: lite ? 1 : Math.min(window.devicePixelRatio || 1, 2) };
-      if (!view.W || !view.H || sameView(last, view)) return;
-      last = { id: ++seq, ...view, lite };
-      if (worker) worker.postMessage(last);
-      else direct(last);
+      const W = document.documentElement.clientWidth;
+      const H = document.documentElement.clientHeight;
+      const view = { W, H, dpr: skyDpr(W, H, window.devicePixelRatio, lite) };
+      if (!W || !H || sameView(last, view)) return;
+      last = view;
+      jobs.request({ ...view, lite });
     };
     const onResize = () => {
       clearTimeout(timer);
@@ -70,39 +70,14 @@ export function useNightSky(lite) {
     window.addEventListener("resize", onResize);
     if (!lite) watchDpr();
     return () => {
-      alive = false;
       clearTimeout(timer);
       window.removeEventListener("resize", onResize);
       mq?.removeEventListener("change", onDpr);
-      worker?.terminate();
+      jobs.dispose();
     };
-  }, [lite]);
+  }, [lite, skyRef, landRef]);
 
   return night;
-}
-
-// đặt ảnh RGBA lên canvas đúng độ phân giải; dy: dòng bắt đầu (pixel thiết bị)
-function usePutImage(ref, img, width, height, dy = 0) {
-  useEffect(() => {
-    const cv = ref.current;
-    if (!cv || !img) return;
-    cv.width = width;
-    cv.height = height;
-    cv.getContext("2d").putImageData(new ImageData(img.data, img.width, img.height), 0, dy);
-    cv.classList.add("is-ready");
-  }, [ref, img, width, height, dy]);
-}
-
-export function SkyImage({ night }) {
-  const ref = useRef(null);
-  usePutImage(ref, night?.sky, night?.sky.width, night?.sky.height);
-  return <canvas className="nightsky" ref={ref} />;
-}
-
-export function LandImage({ night }) {
-  const ref = useRef(null);
-  usePutImage(ref, night?.land, night?.sky.width, night?.sky.height, night?.land.y0);
-  return <canvas className="nightland" ref={ref} />;
 }
 
 // sao sáng: lõi trắng nóng, quầng theo màu sao, 4 tia nhiễu xạ mảnh
@@ -143,7 +118,7 @@ export function Twinkle({ night, lite }) {
     cv.width = Math.round(W * dpr);
     cv.height = Math.round(H * dpr);
     const c = cv.getContext("2d");
-    const sprites = STAR_TINTS.map((s) => starSprite(s.split(",").map(Number)));
+    const sprites = TINT_RGB.map(starSprite);
     const still = lite || reduceMotion;
     let raf = 0;
     let prev = 0;

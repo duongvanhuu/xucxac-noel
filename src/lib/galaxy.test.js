@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BRIGHT_STRIDE, STAR_TINTS, orionStars, renderNightSky, sameView, skyLayout } from "./galaxy.js";
+import { BRIGHT_STRIDE, STAR_TINTS, orionStars, renderNightSky, sameView, skyDpr, skyLayout } from "./galaxy.js";
 
 // alpha trung bình trong một ô (toạ độ CSS px) của lớp trời
 function meanAlpha(sky, dpr, x0, y0, x1, y1) {
@@ -75,12 +75,11 @@ test("chòm Orion có Betelgeuse màu cam đúng chỗ chiếu ra", () => {
   const r = renderNightSky(W, H);
   const betel = orionStars(W, H).find((s) => s.name === "Betelgeuse");
   assert.ok(betel, "thiếu Betelgeuse");
+  assert.equal(STAR_TINTS[betel.tint], "255,178,112", "Betelgeuse phải màu cam");
   let found = false;
   for (let i = 0; i < r.bright.length; i += BRIGHT_STRIDE) {
     const d = Math.hypot(r.bright[i] - betel.x, r.bright[i + 1] - betel.y);
-    if (d < 2 && STAR_TINTS[r.bright[i + 4]] === STAR_TINTS[betel.tint] && betel.tint === STAR_TINTS.indexOf("255,178,112")) {
-      found = true;
-    }
+    if (d < 2 && r.bright[i + 4] === betel.tint) found = true;
   }
   assert.ok(found, "không thấy Betelgeuse cam trong danh sách sao sáng");
 });
@@ -125,4 +124,27 @@ test("kéo cửa sổ sang màn hình khác (cùng cỡ, khác độ nét) thì 
   assert.equal(sameView({ W: 1600, H: 900, dpr: 2 }, { W: 1600, H: 900, dpr: 1 }), false);
   assert.equal(sameView({ W: 1600, H: 900, dpr: 1 }, { W: 1920, H: 1080, dpr: 1 }), false);
   assert.equal(sameView(null, { W: 1600, H: 900, dpr: 1 }), false);
+});
+
+test("kích thước tí hon hoặc kéo dài bất thường vẫn vẽ được, không lỗi", () => {
+  for (const [W, H, dpr] of [[1, 1, 1], [2, 1, 1], [3, 2, 2], [10, 10, 1], [50, 1000, 2], [2000, 40, 1], [320, 200, 0.5]]) {
+    const r = renderNightSky(W, H, { dpr });
+    assert.equal(r.sky.data.length, r.sky.width * r.sky.height * 4, `${W}×${H}@${dpr}`);
+    assert.ok(r.land.height >= 1, `${W}×${H}@${dpr}: lớp núi rỗng`);
+  }
+});
+
+test("độ nét ảnh trời: tối đa 2x, chế độ nhẹ 1x, màn hình rất lớn không vượt quá số điểm ảnh của 4K", () => {
+  assert.equal(skyDpr(1600, 900, 2, false), 2);
+  assert.equal(skyDpr(1600, 900, 3, false), 2);
+  assert.equal(skyDpr(1600, 900, 1.25, false), 1.25);
+  assert.equal(skyDpr(1600, 900, 2, true), 1);
+  assert.equal(skyDpr(3840, 2160, 1, false), 1);
+  assert.ok(Math.abs(skyDpr(2560, 1440, 2, false) - 1.5) < 1e-9, "5K: giảm còn 1.5x");
+  assert.ok(skyDpr(7680, 4320, 1, false) >= 0.5, "8K: không giảm dưới 0.5x");
+});
+
+test("TV 4K không vẽ quá nhiều sao lấp lánh", () => {
+  const n = renderNightSky(3840, 2160).bright.length / BRIGHT_STRIDE;
+  assert.ok(n <= 340, `${n} sao sáng`);
 });

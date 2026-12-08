@@ -1,8 +1,8 @@
 // Bầu trời đêm vẽ trên canvas, chỉ vẽ một lần (và lại khi đổi cỡ màn hình): không tốn gì mỗi khung hình.
+import { clamp01, smooth } from "./math.js";
 import { seeded } from "./pine.js";
 
 const TAU = Math.PI * 2;
-const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 // phân bố Gauss (Box–Muller) từ hàm ngẫu nhiên có hạt giống
 const gauss = (rnd) => Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(TAU * rnd());
@@ -279,8 +279,7 @@ function shadeCrescent(g, S) {
       const r2 = nx * nx + ny * ny;
       if (r2 >= 1) continue;
       const dot = nx * Lx + ny * Ly + Math.sqrt(1 - r2) * Lz;
-      const t = clamp01((dot + 0.035) / 0.105);
-      const lit = t * t * (3 - 2 * t);
+      const lit = smooth(-0.035, 0.07, dot);
       // phần tối: khí quyển nằm trước mặt trăng nên trời vẫn "phủ" lên — gần trong suốt, chỉ còn ánh tro xanh mờ
       const i = (y * S + x) * 4;
       d[i] *= lit + (1 - lit) * 0.36;

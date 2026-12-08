@@ -90,6 +90,8 @@ src/components/Dialogs.jsx  ← thẻ kết quả, lịch sử, cài đặt
 src/lib/wheel.js            ← hình học vòng quay: lật chữ ở nửa trái cho đọc xuôi (có kiểm tra trong npm test)
 src/lib/nightsky.js         ← vẽ trời sao, Ngân Hà, mặt trăng (tròn / lưỡi liềm) trên canvas (chỉ vẽ một lần, không tốn gì mỗi khung hình)
 src/lib/galaxy.js           ← trời Đêm tuyết như ảnh chụp: Ngân Hà lõi vàng, bụi tối, tinh vân, chòm Orion, núi tuyết xa (tính trong galaxy.worker.js, có kiểm tra trong npm test)
+src/lib/skyjob.js           ← điều phối worker vẽ trời: bỏ việc cũ khi cửa sổ đổi cỡ, tự vẽ trên luồng chính nếu worker hỏng (có kiểm tra trong npm test)
+src/lib/math.js             ← hàm toán nhỏ dùng chung (clamp01, smooth)
 src/lib/pine.js             ← vẽ lá kim bằng SVG cho bản dự phòng
 src/lib/sound.js            ← âm thanh tổng hợp (không cần file nhạc)
 src/styles.css              ← toàn bộ CSS, gồm 3 bộ giao diện

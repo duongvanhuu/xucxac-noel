@@ -135,6 +135,15 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  // khoá giao diện cũ (trước .v2) không còn dùng: dọn khỏi bộ nhớ trình duyệt
+  useEffect(() => {
+    try {
+      localStorage.removeItem("xxnoel.theme");
+    } catch {
+      /* trình duyệt chặn bộ nhớ: bỏ qua */
+    }
+  }, []);
+
   useEffect(() => {
     document.documentElement.dataset.quality = quality;
   }, [quality]);
