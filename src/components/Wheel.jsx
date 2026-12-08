@@ -1,6 +1,7 @@
 import { spinState } from "../lib/motion.js";
 import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { POINTER } from "../lib/art.js";
+import { randomIndex } from "../lib/game.js";
 import { reduceMotion } from "../lib/hooks.js";
 import { playSleighBells, playTick } from "../lib/sound.js";
 import { Wreath } from "./Scenery.jsx";
@@ -18,18 +19,6 @@ const RAD = Math.PI / 180;
 const mod = (a, m) => ((a % m) + m) % m;
 const easeOut = (t) => 1 - Math.pow(1 - t, 4);
 
-function randomIndex(n) {
-  // rejection sampling để mỗi ô có xác suất đúng 1/n
-  const buf = new Uint32Array(1);
-  const limit = Math.floor(0x100000000 / n) * n;
-  let x;
-  do {
-    crypto.getRandomValues(buf);
-    x = buf[0];
-  } while (x >= limit);
-  return x % n;
-}
-
 function splitTitle(title, allowTwo) {
   const text = title.trim();
   const words = text.split(/\s+/);
@@ -44,7 +33,9 @@ function splitTitle(title, allowTwo) {
   return best.lines;
 }
 
-function Slices({ tasks }) {
+// available[i] === false → ô đã hết lượt: phủ tối + con dấu "HẾT LƯỢT"
+function Slices({ tasks, available }) {
+  const outKey = tasks.map((_, i) => (available?.[i] === false ? 1 : 0)).join("");
   return useMemo(() => {
     const n = tasks.length;
     const step = 360 / n;
@@ -64,15 +55,15 @@ function Slices({ tasks }) {
         Math.min(11, avail / (longest * 0.55), (halfWidth * 2 * 0.92) / (lines.length * 1.15))
       );
       const cx = (inner + outer) / 2;
+      const out = outKey[i] === "1";
+      const wedge = `M0 0L${point(i * step - step / 2)}A${R} ${R} 0 0 1 ${point(i * step + step / 2)}Z`;
+      // con dấu co lại cho vừa bề rộng ô tại tâm chữ
+      const stamp = Math.min(1, (cx * Math.tan((Math.min(step, 120) / 2) * RAD) * 2 * 0.82) / 46);
       return (
-        <g key={i}>
-          <path
-            d={`M0 0L${point(i * step - step / 2)}A${R} ${R} 0 0 1 ${point(i * step + step / 2)}Z`}
-            fill={c.fill}
-            stroke="#f5b82e"
-            strokeWidth=".9"
-          />
-          <g transform={`rotate(${i * step})`}>
+        <g key={i} className={out ? "slice is-out" : "slice"}>
+          <path d={wedge} fill={c.fill} stroke="#f5b82e" strokeWidth=".9" />
+          {out && <path d={wedge} fill="#1a0d0a" fillOpacity=".58" />}
+          <g transform={`rotate(${i * step})`} opacity={out ? 0.42 : 1}>
             {lines.map((line, k) => (
               <text
                 key={k}
@@ -87,10 +78,18 @@ function Slices({ tasks }) {
               </text>
             ))}
           </g>
+          {out && (
+            <g transform={`rotate(${i * step}) translate(${cx} 0) rotate(-16) scale(${stamp.toFixed(3)})`}>
+              <rect x="-23" y="-7.5" width="46" height="15" rx="2.5" fill="#fff8ea" fillOpacity=".12" stroke="#ffe29a" strokeWidth="1.4" />
+              <text fontSize="8.2" fontWeight="800" letterSpacing=".6" fill="#ffe29a" textAnchor="middle" dominantBaseline="central">
+                HẾT LƯỢT
+              </text>
+            </g>
+          )}
         </g>
       );
     });
-  }, [tasks]);
+  }, [tasks, outKey]);
 }
 
 const RIM_LIGHTS = Array.from({ length: 18 }, (_, i) => {
@@ -102,7 +101,7 @@ const RIM_LIGHTS = Array.from({ length: 18 }, (_, i) => {
  * Vòng quay. Kim chỉ nằm bên phải (góc 0), ô i có tâm ở góc i * (360 / n).
  * ref.spin() để quay; onResult(index) gọi khi dừng.
  */
-const Wheel = forwardRef(function Wheel({ tasks, canSpin, onResult, showWreath = true }, ref) {
+const Wheel = forwardRef(function Wheel({ tasks, available, canSpin, onResult, showWreath = true }, ref) {
   const rotEl = useRef(null);
   const pointerEl = useRef(null);
   const wheelEl = useRef(null);
@@ -112,8 +111,8 @@ const Wheel = forwardRef(function Wheel({ tasks, canSpin, onResult, showWreath =
   const plateEl = useRef(null);
   const busy = useRef(false);
   const [spinning, setSpinning] = useState(false);
-  const latest = useRef({ tasks, canSpin, onResult });
-  latest.current = { tasks, canSpin, onResult };
+  const latest = useRef({ tasks, available, canSpin, onResult });
+  latest.current = { tasks, available, canSpin, onResult };
 
   const setRotation = (deg) => {
     rot.current = deg;
@@ -121,14 +120,16 @@ const Wheel = forwardRef(function Wheel({ tasks, canSpin, onResult, showWreath =
   };
 
   const spin = useCallback(() => {
-    const { tasks: list, canSpin: allowed } = latest.current;
-    if (busy.current || !allowed) return;
+    const { tasks: list, available: avail, canSpin: allowed } = latest.current;
+    // chỉ chọn trong các ô còn lượt (ô hết lượt không bao giờ trúng)
+    const open = list.map((_, i) => i).filter((i) => avail?.[i] !== false);
+    if (busy.current || !allowed || !open.length) return;
     busy.current = true;
     setSpinning(true);
 
     const n = list.length;
     const step = 360 / n;
-    const winner = randomIndex(n);
+    const winner = open[randomIndex(open.length)];
     // dừng lệch ngẫu nhiên trong ô (không sát vách ngăn) cho tự nhiên
     const jitter = (Math.random() * 2 - 1) * step * 0.36;
     const from = rot.current;
@@ -188,7 +189,7 @@ const Wheel = forwardRef(function Wheel({ tasks, canSpin, onResult, showWreath =
       {showWreath && <Wreath />}
       <div className={`wheel${spinning ? " is-spinning" : ""}`} ref={wheelEl} onClick={spin}>
         <svg className="wheel-rot" ref={rotEl} viewBox="-100 -100 200 200" aria-hidden="true">
-          <Slices tasks={tasks} />
+          <Slices tasks={tasks} available={available} />
         </svg>
         <svg className="wheel-rim" ref={rimEl} viewBox="-100 -100 200 200" aria-hidden="true">
           <defs>

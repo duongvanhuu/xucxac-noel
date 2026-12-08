@@ -1,4 +1,5 @@
 import { seeded } from "../lib/pine.js";
+import ShootingStars from "./ShootingStars.jsx";
 
 /*
  * Bầu trời phía sau mọi thứ: trăng, sao lấp lánh, sao băng và
@@ -16,20 +17,6 @@ const STARS = Array.from({ length: 22 }, (_, i) => ({
   t: (2.6 + rnd() * 2.8).toFixed(2),
   gold: i % 3 === 0,
 }));
-
-// sao băng: vị trí đầu (%), góc bay (độ, 90 = thẳng xuống), quãng bay, độ dài đuôi, chu kỳ và độ trễ (giây).
-// Chu kỳ lệch nhau nên trung bình chừng 1,5 giây lại có một vệt vụt qua.
-const SHOOTS = [
-  { x: 74, y: 9, a: 155, dist: 380, len: 150, dur: 11, delay: 2.5 },
-  { x: 46, y: 5, a: 148, dist: 340, len: 130, dur: 17, delay: 8, cool: true },
-  { x: 92, y: 22, a: 160, dist: 420, len: 170, dur: 13, delay: 5 },
-  { x: 14, y: 4, a: 34, dist: 360, len: 140, dur: 15, delay: 6.5, cool: true },
-  { x: 60, y: 2, a: 142, dist: 300, len: 110, dur: 9.5, delay: 1 },
-  { x: 98, y: 6, a: 152, dist: 460, len: 180, dur: 14, delay: 11 },
-  { x: 30, y: 16, a: 26, dist: 320, len: 120, dur: 19, delay: 13.5 },
-  { x: 68, y: 21, a: 166, dist: 360, len: 140, dur: 12, delay: 15.5, cool: true },
-  { x: 86, y: 3, a: 150, dist: 720, len: 300, dur: 23, delay: 9.5, big: true },
-];
 
 // Tuần lộc phi nước đại, quay mặt sang phải (toạ độ cục bộ ~ 0..78 × -8..58)
 function Reindeer({ x, y, delay, lead }) {
@@ -121,21 +108,7 @@ export default function Sky({ sleigh = true }) {
           <path d={STAR} />
         </svg>
       ))}
-      {SHOOTS.map((s, i) => (
-        <span
-          key={i}
-          className={`shoot${s.cool ? " shoot--cool" : ""}${s.big ? " shoot--big" : ""}`}
-          style={{
-            left: `${s.x}%`,
-            top: `${s.y}%`,
-            "--a": `${s.a}deg`,
-            "--dist": `${s.dist}px`,
-            "--len": `${s.len}px`,
-            animationDuration: `${s.dur}s`,
-            animationDelay: `${s.delay}s`,
-          }}
-        />
-      ))}
+      <ShootingStars />
       {sleigh && <Sleigh />}
     </div>
   );

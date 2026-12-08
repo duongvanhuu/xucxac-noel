@@ -4,6 +4,13 @@
  *
  * tasks: từ 2 đến 12 mục — mỗi mục là một ô trên vòng quay (theo thứ tự 1, 2, 3…).
  * Tên nên ngắn (≤ 20 ký tự) để hiển thị đẹp trên vòng quay.
+ *
+ * rule (không bắt buộc) — luật của ô, chỉ sửa được ở file này:
+ *   pick: "person" (bốc 1 người trong players), "month" (bốc 1 tháng 1–12), "hometown" (bốc 1 quê trong hometowns)
+ *   pool: tên nhóm. Các ô cùng nhóm dùng chung danh sách "đã ra" → không lặp giữa các ô đó.
+ *         Bỏ trống = nhóm riêng theo pick.
+ *   max:  số lượt tối đa của nhóm. Hết lượt → ô bị làm mờ "Hết lượt", vòng quay không dừng ở đó nữa.
+ * Ô không có rule: chỉ hiện mô tả.
  */
 const config = {
   merry: "Merry Christmas 2026",
@@ -18,30 +25,92 @@ const config = {
   // rồi điền đường dẫn, ví dụ "/assets/cay-thong.png". Để trống = dùng cây vẽ.
   treeImage: "",
 
+  // 50 người tham gia — mỗi dòng một người (cũng sửa được trong ⚙)
+  players: [
+    "Boss Tiến",
+    "Mai Diệu Ly",
+    "Nguyễn Thị Trà My",
+    "Nguyễn Thanh Ly",
+    "Phạm Hồng Sơn",
+    "Vũ Duy Huy",
+    "Đàm Thị Thảo Oanh",
+    "Trần Thị Lệ Quyên",
+    "Nguyễn Thị Kim Chi",
+    "Trần Thảo Nhi",
+    "Nông Đình Chiến",
+    "Đỗ Khánh Linh",
+    "Nguyễn Xuân Sơn",
+    "Cung Thị Thu Trang",
+    "Phạm Tuấn Đức",
+    "Đinh Thị Hồng Lâm",
+    "Trần Quang Thắng",
+    "Nguyễn Tiến Đạt",
+    "Ngô Văn Lương",
+    "Dương Văn Hữu",
+    "Nguyễn Thị Hà Ngân",
+    "Đoàn Đình Phúc",
+    "Nguyễn Văn Dũng",
+    "Nguyễn Thị Hậu",
+    "Đào Thị Hường",
+    "Tống Mạnh Long",
+    "Lê Văn Hương",
+    "Vũ Duy Hoàng",
+    "Tô Thị Thanh Huyền",
+    "Nguyễn Duy Thành",
+    "Lê Văn Cường",
+    "Đồng Xuân Phong",
+    "Tăng Mạnh Đạt",
+    "Nguyễn Huy Hoàng",
+    "Vũ Đức Minh",
+    "Ngô Văn Chiến",
+    "Nguyễn Công Phương Anh",
+    "Nguyễn Lê Minh Anh",
+    "Trần Minh Quân",
+    "Bùi Hạnh Dung",
+    "Nguyễn Hoàng Bảo Trân",
+    "Nguyễn Hà Trang",
+    "Nguyễn Trần Phương Linh",
+    "Trần Huy Hoàng",
+    "Trần Thị Hồng Ngọc",
+    "Hồng Thùy Linh",
+    "Nguyễn Thục Anh",
+    "Lê Mai Ngọc Diệp",
+    "Trần Thị Phước Hải",
+    "Nguyễn Gia Linh",
+  ],
+
+  // các quê cho ô "Đổi quà cùng quê" (danh sách tạm, sẽ bổ sung)
+  hometowns: ["Bắc Ninh", "Hà Nội", "Hưng Yên", "Nghệ An", "Lào Cai"],
+
   tasks: [
     {
-      title: "Hát Noel",
-      desc: "Hát một đoạn bài hát Giáng sinh bất kỳ, ít nhất 2 câu.",
+      title: "Chỉ định người mở quà",
+      desc: "Người được gọi tên sẽ mở món quà của mình trước cả phòng.",
+      rule: { pick: "person", pool: "chosen" }, // chung nhóm với ô 3: ai đã ra ở 1 trong 2 ô thì không lặp lại
     },
     {
-      title: "Ho Ho Ho!",
-      desc: "Hoá thân Ông già Noel: cười “Ho ho ho” thật to và chúc cả phòng một câu.",
+      title: "Đổi quà cùng tháng sinh",
+      desc: "Ai sinh vào tháng này thì đổi quà cho nhau.",
+      rule: { pick: "month" },
     },
     {
-      title: "Nhảy cùng tuần lộc",
-      desc: "Nhảy một điệu bất kỳ trong 15 giây, cả phòng vỗ tay theo nhịp.",
+      title: "Chọn quà mình thích",
+      desc: "Người được gọi tên được chọn một món quà mình thích và giữ lại.",
+      rule: { pick: "person", pool: "chosen" },
     },
     {
-      title: "Kết nối hai nhà",
-      desc: "Gửi lời chúc Giáng sinh tới một đồng nghiệp công ty bên kia và chụp chung một tấm ảnh.",
+      title: "Quà từ ông già Noel",
+      desc: "Người được gọi tên nhận một phần quà từ ông già Noel.",
+      rule: { pick: "person", pool: "santa", max: 6 }, // tối đa 6 lượt, ai nhận rồi thì không lặp lại ở ô này
     },
     {
-      title: "Chuyền thử thách",
-      desc: "Chỉ định một người bất kỳ làm thay bạn một thử thách do chính bạn nghĩ ra.",
+      title: "Truyền quà sang phải",
+      desc: "Mọi người truyền món quà đang cầm cho người bên phải.",
     },
     {
-      title: "Quà may mắn",
-      desc: "Chúc mừng! Bạn được nhận một phần quà Giáng sinh từ ban tổ chức.",
+      title: "Đổi quà cùng quê",
+      desc: "Ai có quê ở đây thì đổi quà cho nhau.",
+      rule: { pick: "hometown" },
     },
   ],
 };

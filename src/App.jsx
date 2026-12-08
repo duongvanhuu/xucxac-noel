@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import config, { MAX_TASKS, MIN_TASKS, THEMES } from "./config.js";
 import { HOLLY } from "./lib/art.js";
+import { activeRule, availability, cleanList, draw, sanitizeRule, validUsed } from "./lib/game.js";
 import { reduceMotion, useStoredState } from "./lib/hooks.js";
 import { playChime, setMuted as setSoundMuted } from "./lib/sound.js";
 import { HistoryDialog, ResultDialog, SettingsDialog } from "./components/Dialogs.jsx";
@@ -12,14 +13,26 @@ import ResultsPanel from "./components/ResultsPanel.jsx";
 import Wheel from "./components/Wheel.jsx";
 
 const HISTORY_MAX = 100;
-const defaultTasks = () => config.tasks.slice(0, MAX_TASKS).map((t) => ({ title: t.title, desc: t.desc }));
+// ô = { title, desc, rule? } — rule là luật bốc người / tháng / quê (xem src/config.js)
+const cleanTask = (t, i) => {
+  const rule = sanitizeRule(t?.rule);
+  return { title: String(t?.title || `Thử thách ${i + 1}`), desc: String(t?.desc || ""), ...(rule ? { rule } : {}) };
+};
+const defaultTasks = () => config.tasks.slice(0, MAX_TASKS).map(cleanTask);
 
 const validTasks = (v) =>
-  Array.isArray(v) && v.length >= MIN_TASKS && v.length <= MAX_TASKS
-    ? v.map((t, i) => ({ title: String(t?.title || `Thử thách ${i + 1}`), desc: String(t?.desc || "") }))
-    : undefined;
+  Array.isArray(v) && v.length >= MIN_TASKS && v.length <= MAX_TASKS ? v.map(cleanTask) : undefined;
 const validHistory = (v) =>
-  Array.isArray(v) ? v.filter((x) => x && x.n >= 1 && x.n <= MAX_TASKS && x.t).slice(0, HISTORY_MAX) : undefined;
+  Array.isArray(v)
+    ? v
+        .filter((x) => x && x.n >= 1 && x.n <= MAX_TASKS && x.t && (x.pick == null || typeof x.pick === "string"))
+        .slice(0, HISTORY_MAX)
+    : undefined;
+// danh sách người / quê: null = dùng bản trong config.js (để sửa config.js sau này vẫn có hiệu lực)
+const validList = (v) => (v === null ? null : Array.isArray(v) ? cleanList(v) : undefined);
+const DEFAULT_PLAYERS = cleanList(config.players);
+const DEFAULT_TOWNS = cleanList(config.hometowns);
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const validTheme = (v) => (THEMES.some((t) => t.id === v) ? v : undefined);
 
 function toggleFullscreen() {
@@ -80,11 +93,14 @@ const Holly = ({ flip }) => (
 );
 
 export default function App() {
-  const [tasks, setTasks] = useStoredState("xxnoel.tasks.v1", defaultTasks, validTasks);
+  const [tasks, setTasks] = useStoredState("xxnoel.tasks.v2", defaultTasks, validTasks);
+  const [storedPlayers, setStoredPlayers] = useStoredState("xxnoel.players.v1", null, validList);
+  const [storedTowns, setStoredTowns] = useStoredState("xxnoel.hometowns.v1", null, validList);
+  const [used, setUsed] = useStoredState("xxnoel.game.v1", {}, validUsed); // những gì đã ra, theo nhóm
   const [history, setHistory] = useStoredState("xxnoel.history.v1", [], validHistory);
   const [muted, setMuted] = useStoredState("xxnoel.muted", false, (v) => (typeof v === "boolean" ? v : undefined));
   const [theme, setTheme] = useStoredState("xxnoel.theme", validTheme(config.theme) || "noel", validTheme);
-  const [result, setResult] = useState(null); // { index }
+  const [result, setResult] = useState(null); // { index, pick: { type, value, reel } | null }
   const [announce, setAnnounce] = useState("");
   const [dialog, setDialog] = useState(null); // "settings" | "history" | null
   const [use3D, setUse3D] = useState(true); // tắt nếu trình duyệt không chạy được WebGL
@@ -98,18 +114,30 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  const canSpin = !result && !dialog;
+  const lists = useMemo(
+    () => ({ players: storedPlayers ?? DEFAULT_PLAYERS, hometowns: storedTowns ?? DEFAULT_TOWNS }),
+    [storedPlayers, storedTowns]
+  );
+  const available = useMemo(() => availability(tasks, lists, used), [tasks, lists, used]);
+  const anyLeft = available.some(Boolean);
+  const canSpin = !result && !dialog && anyLeft;
 
   const handleResult = useCallback(
     (index, center) => {
       const task = tasks[index];
-      setHistory((h) => [{ n: index + 1, title: task.title, t: Date.now() }, ...h].slice(0, HISTORY_MAX));
-      setAnnounce(`Dừng ở ô số ${index + 1}: ${task.title}. ${task.desc}`);
+      // bốc ngay khi vòng quay dừng và lưu lại, để lỡ tải lại trang cũng không mất kết quả
+      const d = draw(task, lists, used);
+      const pick = d ? { type: activeRule(task, lists).pick, value: d.display, reel: d.reel } : null;
+      if (d) setUsed(d.used);
+      setHistory((h) =>
+        [{ n: index + 1, title: task.title, ...(d ? { pick: d.display } : {}), t: Date.now() }, ...h].slice(0, HISTORY_MAX)
+      );
+      setAnnounce(`Dừng ở ô số ${index + 1}: ${task.title}.${d ? ` Kết quả: ${d.display}.` : ""} ${task.desc}`);
       snow.current?.burst(center.x, center.y);
       playChime();
-      setTimeout(() => setResult({ index }), reduceMotion ? 80 : 650);
+      setTimeout(() => setResult({ index, pick }), reduceMotion ? 80 : 650);
     },
-    [tasks, setHistory]
+    [tasks, lists, used, setHistory, setUsed]
   );
 
   // Space để quay, F để bật/tắt toàn màn hình
@@ -197,7 +225,17 @@ export default function App() {
           </header>
 
           <section className="stage" aria-label="Vòng quay">
-            <Wheel ref={wheel} tasks={tasks} canSpin={canSpin} onResult={handleResult} showWreath={!use3D} />
+            <Wheel
+              ref={wheel}
+              tasks={tasks}
+              available={available}
+              canSpin={canSpin}
+              onResult={handleResult}
+              showWreath={!use3D}
+            />
+            {!anyLeft && (
+              <p className="game-over">Các ô đều đã hết lượt. Mở ⚙ Cài đặt → “Bắt đầu ván mới” để chơi tiếp.</p>
+            )}
             <p className="sr-only" aria-live="assertive">{announce}</p>
           </section>
         </div>
@@ -223,11 +261,19 @@ export default function App() {
       <SettingsDialog
         open={dialog === "settings"}
         tasks={tasks}
+        lists={lists}
+        used={used}
         theme={theme}
         onTheme={setTheme}
         onSave={(next) => {
-          setTasks(next);
+          setTasks(next.tasks);
+          setStoredPlayers(sameList(next.players, DEFAULT_PLAYERS) ? null : next.players);
+          setStoredTowns(sameList(next.hometowns, DEFAULT_TOWNS) ? null : next.hometowns);
           setDialog(null);
+        }}
+        onNewGame={() => {
+          setUsed({});
+          setHistory([]);
         }}
         onClose={() => setDialog(null)}
       />

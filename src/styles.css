@@ -95,33 +95,8 @@ body {
   50% { opacity: .9; scale: 1; rotate: 45deg; }
 }
 
-/* sao băng: đầu sáng toả quầng, đuôi dài mờ dần; mỗi vệt có góc (--a), quãng bay (--dist), độ dài (--len) riêng */
-.shoot {
-  position: absolute; width: var(--len, 150px); height: 2px; margin-left: calc(var(--len, 150px) * -1);
-  border-radius: 2px; opacity: 0; pointer-events: none;
-  background: linear-gradient(90deg, rgba(255, 240, 218, 0), rgba(255, 234, 204, .26) 55%, rgba(255, 252, 244, .95));
-  transform-origin: 100% 50%;
-  filter: drop-shadow(0 0 3px rgba(255, 224, 178, .7));
-  animation: shoot 12s linear infinite;
-}
-.shoot::after {
-  content: ""; position: absolute; right: -3.5px; top: -2.5px; width: 7px; height: 7px; border-radius: 50%;
-  background: radial-gradient(circle, #fff 0 38%, rgba(255, 242, 212, .9) 56%, rgba(255, 242, 212, 0) 74%);
-  box-shadow: 0 0 10px 3px rgba(255, 236, 196, .75), 0 0 24px 7px rgba(255, 210, 150, .3);
-}
-.shoot--cool {
-  background: linear-gradient(90deg, rgba(214, 232, 255, 0), rgba(200, 224, 255, .28) 55%, rgba(246, 250, 255, .95));
-  filter: drop-shadow(0 0 3px rgba(190, 218, 255, .75));
-}
-.shoot--cool::after { box-shadow: 0 0 10px 3px rgba(206, 228, 255, .8), 0 0 24px 7px rgba(160, 200, 255, .32); }
-.shoot--big { height: 3px; }
-.shoot--big::after { width: 11px; height: 11px; top: -4px; right: -5px; }
-@keyframes shoot {
-  0% { transform: rotate(var(--a)) translateX(0) scaleX(.35); opacity: 0; }
-  1% { opacity: 1; }
-  5.5% { opacity: .9; }
-  8%, 100% { transform: rotate(var(--a)) translateX(var(--dist)) scaleX(1); opacity: 0; }
-}
+/* mưa sao băng (canvas, xem ShootingStars.jsx) */
+.meteors { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
 /* ông già Noel và xe tuần lộc bay ngang trời, ~32 giây một lần */
 .sleigh {
@@ -736,7 +711,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .tag, .tw, .tree .star, .santa { animation: none; }
   /* giảm chuyển động: bỏ bay lượn, giữ cảnh tĩnh */
-  .sleigh, .shoot { display: none; }
+  .sleigh, .meteors { display: none; }
   .sky-star, .moon, .moon::before, .glint, .title .ch, .merry-text, .merry .holly,
   .plate, .wheel, .results, .hub::before { animation: none; }
   .sky-star { opacity: .5; }
