@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import config, { MAX_TASKS, MIN_TASKS, THEMES } from "../config.js";
 import { SANTA } from "../lib/art.js";
 import { parseList, poolSummary, ruleLabel } from "../lib/game.js";
-import { reduceMotion } from "../lib/hooks.js";
-import { playChime, playTick } from "../lib/sound.js";
 import { colorIndex } from "./Wheel.jsx";
 
 /* <dialog> gốc của trình duyệt: có sẵn bẫy focus, phím Esc và lớp nền */
@@ -37,55 +35,15 @@ export function Num({ index, total, className = "", bauble = false }) {
 }
 
 const PICK_LABEL = { person: "Người được gọi tên", month: "Tháng sinh", hometown: "Quê" };
-const REEL_STEPS = 18;
 
-/* Tên / tháng / quê chạy lướt ~2 giây rồi dừng ở kết quả đã bốc (giảm chuyển động: hiện thẳng) */
-function PickReel({ pick }) {
-  const instant = reduceMotion || pick.reel.length < 2;
-  const [shown, setShown] = useState(instant ? pick.value : pick.reel[0]);
-  const [done, setDone] = useState(instant);
-  useEffect(() => {
-    if (instant) return;
-    let k = 0;
-    let prev = -1;
-    let delay = 45;
-    let timer;
-    const tick = () => {
-      k += 1;
-      if (k >= REEL_STEPS) {
-        setShown(pick.value);
-        setDone(true);
-        playChime();
-        return;
-      }
-      let j;
-      do j = Math.floor(Math.random() * pick.reel.length);
-      while (j === prev);
-      prev = j;
-      setShown(pick.reel[j]);
-      playTick();
-      delay *= 1.1;
-      timer = setTimeout(tick, delay);
-    };
-    timer = setTimeout(tick, delay);
-    return () => clearTimeout(timer);
-  }, [pick, instant]);
-
+/* Kết quả bốc (người / tháng / quê) hiện ngay khi thẻ mở */
+function PickValue({ pick }) {
   return (
-    <div className={`pick pick--${pick.type}${done ? " is-done" : ""}`}>
+    <div className={`pick pick--${pick.type}`}>
       <p className="pick-label">{PICK_LABEL[pick.type]}</p>
-      {/* mọi giá trị nằm chồng (ẩn) trong cùng một ô lưới → khung luôn cao bằng tên dài nhất, không nhảy khi tên chạy */}
-      <p className="pick-value" aria-hidden="true">
-        {pick.reel.map((v, i) => (
-          <span key={i} className="pick-sizer">
-            {v}
-          </span>
-        ))}
-        <span key={done ? "final" : "reel"} className="pick-shown">
-          {shown}
-        </span>
+      <p className="pick-value">
+        <span>{pick.value}</span>
       </p>
-      <p className="sr-only">{pick.value}</p>
     </div>
   );
 }
@@ -102,7 +60,7 @@ export function ResultDialog({ result, tasks, onClose }) {
               <Num index={result.index} total={tasks.length} className="result-num" bauble />
               <p className="result-kicker">Ô số {result.index + 1}</p>
               <h2 className="result-title" id="resultTitle">{task.title}</h2>
-              {result.pick && <PickReel pick={result.pick} />}
+              {result.pick && <PickValue pick={result.pick} />}
               {task.desc && <p className="result-desc">{task.desc}</p>}
               <form method="dialog">
                 <button className="roll-btn roll-btn--sm" autoFocus>Tiếp tục</button>

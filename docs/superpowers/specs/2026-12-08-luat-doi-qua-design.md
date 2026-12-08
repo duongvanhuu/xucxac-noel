@@ -50,7 +50,7 @@ tasks: [
 
 1. **Quay:** vòng quay chỉ chọn trong các ô còn lượt. Mỗi ô còn lượt có xác suất bằng nhau (vẫn dùng `crypto.getRandomValues`).
 2. **Bốc:** khi vòng quay dừng, app bốc ngay 1 giá trị trong những giá trị còn lại của nhóm, rồi ghi vào danh sách đã ra. Vì ghi ngay lúc dừng nên lỡ tải lại trang cũng không bị mất kết quả.
-3. **Thẻ kết quả:** hiện tên ô, sau đó tên người, tháng hoặc quê chạy lướt khoảng 2 giây kèm tiếng tích tắc, rồi dừng ở giá trị đã bốc, kèm tiếng chuông. Cuối cùng là mô tả và nút "Tiếp tục". Ở chế độ giảm chuyển động thì hiện thẳng kết quả.
+3. **Thẻ kết quả:** hiện tên ô, rồi hiện ngay người, tháng hoặc quê đã bốc (không có hiệu ứng tên chạy — đổi theo yêu cầu ngày 2026-12-08), tiếp theo là mô tả và nút "Tiếp tục".
 4. **Lịch sử:** khung "Kết quả đã quay" và hộp lịch sử ghi thêm kết quả bốc, ví dụ "Quà từ ông già Noel · Boss Tiến" hoặc "Đổi quà cùng tháng sinh · Tháng 7".
 5. **Hết sạch:** chỉ xảy ra khi ⚙ không còn ô nào không có luật. Lúc đó nút QUAY bị khoá và hiện lời nhắc "Bắt đầu ván mới".
 

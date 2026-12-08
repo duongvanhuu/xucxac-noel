@@ -100,7 +100,7 @@ export default function App() {
   const [history, setHistory] = useStoredState("xxnoel.history.v1", [], validHistory);
   const [muted, setMuted] = useStoredState("xxnoel.muted", false, (v) => (typeof v === "boolean" ? v : undefined));
   const [theme, setTheme] = useStoredState("xxnoel.theme", validTheme(config.theme) || "noel", validTheme);
-  const [result, setResult] = useState(null); // { index, pick: { type, value, reel } | null }
+  const [result, setResult] = useState(null); // { index, pick: { type, value } | null }
   const [announce, setAnnounce] = useState("");
   const [dialog, setDialog] = useState(null); // "settings" | "history" | null
   const [use3D, setUse3D] = useState(true); // tắt nếu trình duyệt không chạy được WebGL
@@ -127,7 +127,7 @@ export default function App() {
       const task = tasks[index];
       // bốc ngay khi vòng quay dừng và lưu lại, để lỡ tải lại trang cũng không mất kết quả
       const d = draw(task, lists, used);
-      const pick = d ? { type: activeRule(task, lists).pick, value: d.display, reel: d.reel } : null;
+      const pick = d ? { type: activeRule(task, lists).pick, value: d.display } : null;
       if (d) setUsed(d.used);
       setHistory((h) =>
         [{ n: index + 1, title: task.title, ...(d ? { pick: d.display } : {}), t: Date.now() }, ...h].slice(0, HISTORY_MAX)

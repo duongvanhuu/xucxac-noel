@@ -82,12 +82,10 @@ test("formatPick hiển thị tháng là 'Tháng N', còn lại giữ nguyên", 
   assert.equal(formatPick("hometown", "Hà Nội"), "Hà Nội");
 });
 
-test("draw trả về display, reel là các ứng viên trước khi bốc, không sửa used cũ", () => {
+test("draw trả về giá trị hiển thị và không sửa used cũ", () => {
   const used = { month: [1, 2] };
   const d = draw(TASKS[1], lists, used);
   assert.equal(d.display, `Tháng ${d.value}`);
-  assert.equal(d.reel.length, 10);
-  assert.ok(d.reel.includes(d.display));
   assert.deepEqual(used, { month: [1, 2] });
   assert.deepEqual(d.used.month.slice(0, 2), [1, 2]);
   assert.equal(d.used.month.length, 3);

@@ -64,7 +64,7 @@ export function isExhausted(task, lists, used) {
 
 export const availability = (tasks, lists, used) => tasks.map((t) => !isExhausted(t, lists, used));
 
-// bốc 1 giá trị cho ô; trả về used mới (không sửa used cũ). reel = các ứng viên trước khi bốc (cho hiệu ứng chạy tên)
+// bốc 1 giá trị cho ô; trả về used mới (không sửa used cũ)
 export function draw(task, lists, used, rand = randomIndex) {
   const rule = activeRule(task, lists);
   if (!rule || isExhausted(task, lists, used)) return null;
@@ -74,7 +74,6 @@ export function draw(task, lists, used, rand = randomIndex) {
   return {
     value,
     display: formatPick(rule.pick, value),
-    reel: pool.map((v) => formatPick(rule.pick, v)),
     used: { ...used, [key]: [...(used[key] || []), value] },
   };
 }
