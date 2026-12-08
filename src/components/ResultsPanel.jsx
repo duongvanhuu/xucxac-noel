@@ -18,7 +18,10 @@ export default function ResultsPanel({ history, tasks }) {
           {history.map((h, i) => (
             <li key={h.t}>
               <span className={`r-n bauble c${colorIndex(h.n - 1, n)}`} aria-hidden="true" />
-              <span className="r-task">{h.title}</span>
+              <span className="r-task">
+                {h.title}
+                {h.pick && <span className="r-pick">{h.pick}</span>}
+              </span>
               <span className="r-meta">
                 <span className="r-turn">#{history.length - i}</span>
                 <time dateTime={new Date(h.t).toISOString()}>{fmtTime(h.t)}</time>
