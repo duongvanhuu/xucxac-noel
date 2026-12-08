@@ -55,7 +55,8 @@ src/three/drops.js          ← quà rơi từ xe tuần lộc (mỗi lần 1–
 src/three/decor.js          ← hai người tuyết (tải từ mô hình GLB, dự phòng bằng code), vòng nguyệt quế, dây thông
 src/three/common.js         ← vật liệu, tán lá, đèn, nơ dùng chung
 src/three/textures.js       ← texture vẽ bằng canvas: cành thông, giấy gói, tuyết
-src/components/Sky.jsx      ← trăng, sao, sao băng (xe tuần lộc vẽ phẳng chỉ dùng khi không có 3D)
+src/components/Sky.jsx      ← trăng, sao (xe tuần lộc vẽ phẳng chỉ dùng khi không có 3D)
+src/components/ShootingStars.jsx ← mưa sao băng trên canvas: 3 cỡ sao, đuôi nhiều lớp, đầu sao 4 cánh, bụi sao, đợt mưa sao băng
 src/components/Scenery.jsx  ← bản trang trí SVG dự phòng
 src/components/SnowCanvas.jsx ← tuyết rơi nhiều tầng xa gần (hạt mềm, tinh thể, bokeh, gió giật), pháo giấy
 src/components/ResultsPanel.jsx ← khung "Kết quả đã quay" bên phải
