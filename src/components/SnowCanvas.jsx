@@ -1,36 +1,72 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { reduceMotion } from "../lib/hooks.js";
 
-const CONF_COLORS = ["#ffd24a", "#fff8ea", "#2aa35d", "#ffe29a", "#7fc8ff", "#ffffff"];
+// pháo giấy hai mặt: [mặt sáng, mặt tối] — lật qua lại nên thấy hai màu xen kẽ như giấy kim tuyến thật
+const CONF_COLORS = [
+  ["#ffd768", "#b8860b"],
+  ["#ff5a63", "#a3141f"],
+  ["#34c174", "#136b3a"],
+  ["#fffaf0", "#d8ccb0"],
+  ["#ffe9a8", "#c9962a"],
+  ["#eef3fb", "#97a3b6"],
+];
+const rand = (a, b) => a + Math.random() * (b - a);
 
-/* Tuyết rơi + pháo giấy trên một canvas phủ toàn màn hình. ref.burst(x, y) để bắn pháo giấy.
+// một mảnh pháo giấy: paper (giấy chữ nhật), ribbon (dây xoắn), sequin (kim sa tròn), star (sao vàng)
+function piece(x, y, ang, speed) {
+  const r = Math.random();
+  const kind = r < 0.07 ? "ribbon" : r < 0.2 ? "sequin" : r < 0.27 ? "star" : "paper";
+  const color = kind === "sequin" || kind === "star" ? CONF_COLORS[Math.random() < 0.7 ? 0 : 4] : CONF_COLORS[Math.floor(Math.random() * CONF_COLORS.length)];
+  return {
+    kind, x, y, color,
+    vx: Math.cos(ang) * speed,
+    vy: Math.sin(ang) * speed,
+    w: kind === "ribbon" ? rand(26, 44) : kind === "sequin" ? rand(3, 4.6) : rand(6, 10),
+    h: rand(9, 15),
+    rot: Math.random() * Math.PI * 2,
+    vr: rand(-0.16, 0.16),
+    flip: Math.random() * Math.PI * 2,
+    vflip: rand(0.09, 0.24),
+    phase: Math.random() * Math.PI * 2,
+    sway: rand(0.4, 1.3),
+    term: kind === "sequin" ? rand(3.4, 4.6) : rand(1.5, 2.9), // tốc độ rơi tối đa (px/khung): giấy rơi chậm, kim sa rơi nhanh hơn
+    life: 0,
+    max: rand(380, 470),
+  };
+}
+
+/* Tuyết rơi + pháo giấy trên một canvas phủ toàn màn hình.
+   ref.celebrate({ rect, pointer }) — hai ống pháo hai bên chân vòng quay bắn chéo vào giữa + chùm nổ ở kim chỉ.
+   ref.burst(x, y) — một chùm nổ tại một điểm.
    lite: chế độ đồ hoạ nhẹ — độ nét 1x, ít bông tuyết và pháo giấy hơn. */
 const SnowCanvas = forwardRef(function SnowCanvas({ lite = false }, ref) {
   const canvasRef = useRef(null);
   const confetti = useRef([]);
 
-  useImperativeHandle(ref, () => ({
-    burst(x, y, count = lite ? 80 : 150) {
+  useImperativeHandle(ref, () => {
+    const burst = (x, y, count = lite ? 24 : 46) => {
       if (reduceMotion) return;
-      for (let i = 0; i < count; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const sp = 4 + Math.random() * 9;
-        confetti.current.push({
-          x, y,
-          vx: Math.cos(ang) * sp,
-          vy: Math.sin(ang) * sp - 5,
-          w: 5 + Math.random() * 6,
-          h: 8 + Math.random() * 8,
-          rot: Math.random() * Math.PI,
-          vr: (Math.random() - 0.5) * 0.3,
-          color: CONF_COLORS[i % CONF_COLORS.length],
-          star: Math.random() < 0.22,
-          life: 0,
-        });
-      }
-    },
-  }));
-
+      for (let i = 0; i < count; i++) confetti.current.push(piece(x, y, Math.random() * Math.PI * 2, rand(3, 10)));
+    };
+    return {
+      burst,
+      celebrate({ rect, pointer }) {
+        if (reduceMotion) return;
+        const per = lite ? 36 : 72;
+        const y = rect.bottom - rect.height * 0.06;
+        const power = Math.min(1.4, Math.max(0.6, rect.height / 600)); // vòng quay to thì bắn mạnh hơn
+        // ống trái bắn lên chéo sang phải, ống phải đối xứng
+        for (const side of [-1, 1]) {
+          const x = side < 0 ? rect.left + rect.width * 0.1 : rect.right - rect.width * 0.1;
+          for (let i = 0; i < per; i++) {
+            const ang = -Math.PI / 2 - side * rand(0.1, 0.46);
+            confetti.current.push(piece(x + rand(-8, 8), y + rand(-8, 8), ang, rand(16, 29) * power));
+          }
+        }
+        burst(pointer.x, pointer.y);
+      },
+    };
+  });
   useEffect(() => {
     const canvas = canvasRef.current;
     const c = canvas.getContext("2d");
@@ -137,7 +173,6 @@ const SnowCanvas = forwardRef(function SnowCanvas({ lite = false }, ref) {
       { kind: "crystal", p: 0.12 },
       { kind: "bokeh", p: 0.06 },
     ];
-    const rand = (a, b) => a + Math.random() * (b - a);
     const pickKind = (i, n) => {
       let acc = 0;
       const f = (i + 0.5) / n;
@@ -253,6 +288,77 @@ const SnowCanvas = forwardRef(function SnowCanvas({ lite = false }, ref) {
       c.fill();
     };
 
+    // pháo giấy: lực cản không khí tăng theo tốc độ (bung mạnh rồi khựng lại), rơi chậm, đung đưa, lật hai mặt
+    const drawConfetti = (dt) => {
+      const k = dt * 60;
+      const list = confetti.current;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const p = list[i];
+        p.life += k;
+        p.vy += 0.26 * k;
+        const sp = Math.hypot(p.vx, p.vy);
+        const drag = Math.pow(1 - Math.min(0.08, 0.004 + sp * 0.0016), k);
+        p.vx *= drag;
+        p.vy *= drag;
+        if (p.vy > p.term) p.vy += (p.term - p.vy) * 0.2 * k;
+        const falling = p.vy > 0.5;
+        p.x += (p.vx + (falling ? Math.sin(p.life * 0.07 + p.phase) * p.sway : 0)) * k;
+        p.y += p.vy * k;
+        p.rot += p.vr * k;
+        p.flip += p.vflip * k;
+        if (p.y > H + 40 || p.life > p.max) {
+          list.splice(i, 1);
+          continue;
+        }
+        const fadeOut = Math.min(1, (p.max - p.life) / 60);
+        const face = Math.cos(p.flip);
+        c.globalAlpha = Math.max(0, fadeOut);
+        if (p.kind === "star") {
+          c.fillStyle = p.color[face > 0 ? 0 : 1];
+          drawStar(p.x, p.y, p.w);
+        } else if (p.kind === "sequin") {
+          const sx = Math.abs(face);
+          c.fillStyle = p.color[0];
+          c.beginPath();
+          c.ellipse(p.x, p.y, Math.max(0.6, p.w * sx), p.w, p.rot, 0, Math.PI * 2);
+          c.fill();
+          if (sx > 0.93) { // kim sa xoay ra mặt thì loé sáng
+            c.globalAlpha = fadeOut * (sx - 0.93) * 12;
+            c.fillStyle = "#fffdf0";
+            c.beginPath();
+            c.arc(p.x, p.y, p.w * 1.4, 0, Math.PI * 2);
+            c.fill();
+          }
+        } else if (p.kind === "ribbon") {
+          c.save();
+          c.translate(p.x, p.y);
+          c.rotate(p.rot);
+          c.strokeStyle = p.color[face > 0 ? 0 : 1];
+          c.lineWidth = 2.6;
+          c.lineCap = "round";
+          c.beginPath();
+          const L = p.w;
+          c.moveTo(-L / 2, 0);
+          for (let s = 1; s <= 4; s++) {
+            const x1 = -L / 2 + (L * (s - 0.5)) / 4;
+            const x2 = -L / 2 + (L * s) / 4;
+            c.quadraticCurveTo(x1, Math.sin(p.flip + s * 1.7) * 6, x2, 0);
+          }
+          c.stroke();
+          c.restore();
+        } else {
+          c.save();
+          c.translate(p.x, p.y);
+          c.rotate(p.rot);
+          c.fillStyle = p.color[face > 0 ? 0 : 1];
+          const hh = p.h * Math.max(0.08, Math.abs(face));
+          c.fillRect(-p.w / 2, -hh / 2, p.w, hh);
+          c.restore();
+        }
+      }
+      c.globalAlpha = 1;
+    };
+
     const tick = (now) => {
       const t = now / 1000;
       const dt = last ? Math.min(0.05, t - last) : 0.016;
@@ -260,32 +366,7 @@ const SnowCanvas = forwardRef(function SnowCanvas({ lite = false }, ref) {
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, W, H);
       drawSnow(t, dt);
-      const list = confetti.current;
-      for (let i = list.length - 1; i >= 0; i--) {
-        const p = list[i];
-        p.life++;
-        p.vy += 0.22;
-        p.vx *= 0.985;
-        p.vy *= 0.985;
-        p.x += p.vx;
-        p.y += p.vy;
-        p.rot += p.vr;
-        if (p.y > H + 40 || p.life > 360) {
-          list.splice(i, 1);
-          continue;
-        }
-        c.globalAlpha = Math.max(0, 1 - p.life / 360);
-        c.fillStyle = p.color;
-        if (p.star) {
-          drawStar(p.x, p.y, p.w);
-        } else {
-          c.save();
-          c.translate(p.x, p.y);
-          c.rotate(p.rot);
-          c.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.life * 0.12)));
-          c.restore();
-        }
-      }
+      if (confetti.current.length) drawConfetti(dt);
       c.globalAlpha = 1;
       raf = requestAnimationFrame(tick);
     };

@@ -352,12 +352,14 @@ export function makeSleigh(S) {
     if (!flying) dropT = 0.8;
     if (flying) {
       const mobile = W <= 860;
-      const px = mobile ? 210 : clamp(W * 0.26, 270, 480);
+      // bay xa phía sau: cắt ngang mặt trăng bên trái, khuất sau vòng nguyệt quế ở giữa,
+      // không bay qua tiêu đề và logo phía trên (trên điện thoại bay thấp hơn tiêu đề)
+      const px = mobile ? 190 : clamp(W * 0.22, 250, 420);
       const scale = px / TEAM_LEN;
       const x0 = -px - 80;
       const x1 = W + 80;
-      const y0 = -H * 0.42;
-      const y1 = -H * 0.07;
+      const y0 = -H * (mobile ? 0.5 : 0.53);
+      const y1 = -H * (mobile ? 0.34 : 0.3);
       const x = x0 + (x1 - x0) * p;
       const y = y0 + (y1 - y0) * p + Math.sin(p * Math.PI * 2) * H * 0.025;
       const climb = Math.atan2(y1 - y0 + Math.cos(p * Math.PI * 2) * H * 0.025 * Math.PI * 2, x1 - x0);

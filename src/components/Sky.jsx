@@ -1,22 +1,77 @@
+import { useEffect, useRef } from "react";
+import { drawMoon, drawStarfield } from "../lib/nightsky.js";
 import { seeded } from "../lib/pine.js";
 import ShootingStars from "./ShootingStars.jsx";
 
 /*
- * Bầu trời phía sau mọi thứ: trăng, sao lấp lánh, sao băng và
- * ông già Noel cùng xe tuần lộc bay ngang trời theo chu kỳ.
+ * Bầu trời phía sau mọi thứ: trời sao + Ngân Hà (canvas tĩnh), trăng tròn, vài sao sáng lấp lánh,
+ * sao băng và ông già Noel cùng xe tuần lộc bay ngang trời theo chu kỳ.
  */
 
-const STAR = "M0 -10 L1.6 -1.6 L10 0 L1.6 1.6 L0 10 L-1.6 1.6 L-10 0 L-1.6 -1.6Z";
-
 const rnd = seeded(2026);
-const STARS = Array.from({ length: 22 }, (_, i) => ({
+// sao sáng nhấp nháy (lớp DOM nhỏ phía trên trời sao tĩnh); tint: trắng / trắng xanh / vàng nhạt
+const STARS = Array.from({ length: 16 }, (_, i) => ({
   x: 3 + rnd() * 94,
-  y: 8 + rnd() * 58,
-  s: 7 + rnd() * 11,
+  y: 5 + rnd() * 50,
+  s: 9 + rnd() * 12,
   d: -(rnd() * 6).toFixed(2),
-  t: (2.6 + rnd() * 2.8).toFixed(2),
-  gold: i % 3 === 0,
+  t: (2.4 + rnd() * 3.2).toFixed(2),
+  tint: ["", " sky-star--blue", " sky-star--warm"][i % 3],
 }));
+
+// vẽ lại canvas khi đổi cỡ màn hình (chờ người dùng kéo xong)
+function useCanvasPaint(paint, deps) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return undefined;
+    let timer;
+    const run = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const { width, height } = cv.getBoundingClientRect();
+      if (!width || !height) return;
+      cv.width = Math.round(width * dpr);
+      cv.height = Math.round(height * dpr);
+      const g = cv.getContext("2d");
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      paint(g, width, height);
+    };
+    const onResize = () => {
+      clearTimeout(timer);
+      timer = setTimeout(run, 160);
+    };
+    run();
+    window.addEventListener("resize", onResize);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return ref;
+}
+
+function Starfield({ lite }) {
+  const ref = useCanvasPaint((g, w, h) => drawStarfield(g, w, h, { density: lite ? 0.6 : 1 }), [lite]);
+  return <canvas className="starfield" ref={ref} />;
+}
+
+function Moon() {
+  // vẽ trăng gấp đôi độ nét rồi thu nhỏ: mặt trăng mịn, không lộ vân lưới của gradient
+  const ref = useCanvasPaint((g, w) => {
+    const px = Math.round(w * Math.min(window.devicePixelRatio || 1, 2) * 2);
+    const big = document.createElement("canvas");
+    big.width = big.height = px;
+    drawMoon(big.getContext("2d"), px);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(big, 0, 0, w, w);
+  }, []);
+  return (
+    <div className="moon">
+      <canvas ref={ref} />
+    </div>
+  );
+}
 
 // Tuần lộc phi nước đại, quay mặt sang phải (toạ độ cục bộ ~ 0..78 × -8..58)
 function Reindeer({ x, y, delay, lead }) {
@@ -97,16 +152,14 @@ function Sleigh() {
 export default function Sky({ sleigh = true, lite = false }) {
   return (
     <div className="sky" aria-hidden="true">
-      <div className="moon" />
+      <Starfield lite={lite} />
+      <Moon />
       {STARS.map((s, i) => (
-        <svg
+        <i
           key={i}
-          className={`sky-star${s.gold ? " sky-star--gold" : ""}`}
-          viewBox="-10 -10 20 20"
+          className={`sky-star${s.tint}`}
           style={{ left: `${s.x}%`, top: `${s.y}%`, width: s.s, animationDelay: `${s.d}s`, animationDuration: `${s.t}s` }}
-        >
-          <path d={STAR} />
-        </svg>
+        />
       ))}
       <ShootingStars lite={lite} />
       {sleigh && <Sleigh />}

@@ -42,10 +42,18 @@ function toggleFullscreen() {
   else (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
 }
 
+// nhãn hiện ngay khi rê chuột hoặc Tab tới nút (title của trình duyệt hiện chậm, nhỏ và không có phím tắt)
+const Tip = ({ label, keys }) => (
+  <span className="tip" aria-hidden="true">
+    {label}
+    {keys && <kbd>{keys}</kbd>}
+  </span>
+);
+
 function Toolbar({ muted, onMute, onHistory, onSettings }) {
   return (
     <div className="toolbar">
-      <button className="icon-btn" type="button" aria-pressed={muted} title={muted ? "Bật âm thanh" : "Tắt âm thanh"} onClick={onMute}>
+      <button className="icon-btn" type="button" aria-pressed={muted} aria-keyshortcuts="M" onClick={onMute}>
         <svg className="ic-on" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 9v6h4l5 4V5L8 9H4z" />
           <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -55,26 +63,30 @@ function Toolbar({ muted, onMute, onHistory, onSettings }) {
           <path d="M17 9l5 6M22 9l-5 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
         <span className="sr-only">Âm thanh</span>
+        <Tip label={muted ? "Bật âm thanh" : "Tắt âm thanh"} keys="M" />
       </button>
-      <button className="icon-btn" type="button" title="Toàn màn hình (phím F)" onClick={toggleFullscreen}>
+      <button className="icon-btn" type="button" aria-keyshortcuts="F" onClick={toggleFullscreen}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
         <span className="sr-only">Toàn màn hình</span>
+        <Tip label="Toàn màn hình" keys="F" />
       </button>
-      <button className="icon-btn" type="button" title="Lịch sử lượt quay" onClick={onHistory}>
+      <button className="icon-btn" type="button" onClick={onHistory}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M8 6h12M8 12h12M8 18h12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           <circle cx="4" cy="6" r="1.4" /><circle cx="4" cy="12" r="1.4" /><circle cx="4" cy="18" r="1.4" />
         </svg>
         <span className="sr-only">Lịch sử lượt quay</span>
+        <Tip label="Lịch sử lượt quay" />
       </button>
-      <button className="icon-btn" type="button" title="Cài đặt vòng quay" onClick={onSettings}>
+      <button className="icon-btn" type="button" onClick={onSettings}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z" fill="none" stroke="currentColor" strokeWidth="1.8" />
           <path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4-2-1.6z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
         </svg>
         <span className="sr-only">Cài đặt</span>
+        <Tip label="Cài đặt vòng quay" />
       </button>
     </div>
   );
@@ -106,7 +118,9 @@ export default function App() {
   const [autoQ, setAutoQ] = useState(autoQuality);
   const quality = qualitySetting === "auto" ? autoQ : qualitySetting;
   const lite = quality === "low";
-  const [result, setResult] = useState(null); // { index, pick: { type, value } | null }
+  const [result, setResult] = useState(null); // { index, pick: { type, value } | null, from: { x, y } }
+  // từ lúc vòng quay dừng tới lúc thẻ kết quả mở: khung bên phải chưa hiện kết quả mới (tránh lộ trước)
+  const [revealing, setRevealing] = useState(false);
   const [announce, setAnnounce] = useState("");
   const [dialog, setDialog] = useState(null); // "settings" | "history" | null
   const [use3D, setUse3D] = useState(true); // tắt nếu trình duyệt không chạy được WebGL
@@ -146,27 +160,48 @@ export default function App() {
   );
   const available = useMemo(() => availability(tasks, lists, used), [tasks, lists, used]);
   const anyLeft = available.some(Boolean);
-  const canSpin = !result && !dialog && anyLeft;
+  const canSpin = !result && !revealing && !dialog && anyLeft;
 
   const handleResult = useCallback(
-    (index, center) => {
+    (index, geo) => {
       const task = tasks[index];
       // bốc ngay khi vòng quay dừng và lưu lại, để lỡ tải lại trang cũng không mất kết quả
       const d = draw(task, lists, used);
       const pick = d ? { type: activeRule(task, lists).pick, value: d.display } : null;
       if (d) setUsed(d.used);
-      setHistory((h) =>
-        [{ n: index + 1, title: task.title, ...(d ? { pick: d.display } : {}), t: Date.now() }, ...h].slice(0, HISTORY_MAX)
-      );
+      const t = Date.now();
+      setHistory((h) => [{ n: index + 1, title: task.title, ...(d ? { pick: d.display } : {}), t }, ...h].slice(0, HISTORY_MAX));
+      // đủ để bỏ lượt nếu quay nhầm: trả lại danh sách "đã ra" như trước lượt này và xoá dòng lịch sử
+      const undo = { used, t };
       setAnnounce(`Dừng ở ô số ${index + 1}: ${task.title}.${d ? ` Kết quả: ${d.display}.` : ""} ${task.desc}`);
-      snow.current?.burst(center.x, center.y);
+      setRevealing(true);
+      snow.current?.celebrate(geo);
       playChime();
-      setTimeout(() => setResult({ index, pick }), reduceMotion ? 80 : 650);
+      // giữ một nhịp cho cả phòng nhìn ô trúng sáng lên rồi mới mở thẻ; thẻ bay ra từ chỗ kim chỉ
+      const from = { x: geo.pointer.x - window.innerWidth / 2, y: geo.pointer.y - window.innerHeight / 2 };
+      setTimeout(
+        () => {
+          setResult({ index, pick, from, undo });
+          setRevealing(false);
+        },
+        reduceMotion ? 80 : 1000
+      );
     },
     [tasks, lists, used, setHistory, setUsed]
   );
 
-  // Space để quay, F để bật/tắt toàn màn hình
+  // quay nhầm: bỏ lượt vừa rồi — người / tháng / quê vừa bốc được trả lại danh sách, lịch sử xoá dòng đó
+  const undoResult = useCallback(() => {
+    const undo = result?.undo;
+    if (!undo) return;
+    setUsed(undo.used);
+    setHistory((h) => h.filter((x) => x.t !== undo.t));
+    setAnnounce("Đã bỏ lượt quay vừa rồi.");
+    wheel.current?.clearWin();
+    setResult(null);
+  }, [result, setUsed, setHistory]);
+
+  // Space để quay, F để bật/tắt toàn màn hình, M để bật/tắt âm thanh
   useEffect(() => {
     const onKey = (e) => {
       const tag = e.target?.tagName || "";
@@ -177,11 +212,13 @@ export default function App() {
         wheel.current?.spin();
       } else if (e.key === "f" || e.key === "F") {
         toggleFullscreen();
+      } else if (e.key === "m" || e.key === "M") {
+        setMuted((m) => !m);
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [setMuted]);
 
   return (
     <>
@@ -266,7 +303,7 @@ export default function App() {
             <p className="sr-only" aria-live="assertive">{announce}</p>
           </section>
         </div>
-        <ResultsPanel history={history} tasks={tasks} />
+        <ResultsPanel history={revealing ? history.slice(1) : history} tasks={tasks} />
       </main>
 
       <footer className="foot">Merry Christmas &amp; Happy New Year 2027 · Secomus × BOGOS</footer>
@@ -274,8 +311,10 @@ export default function App() {
       <ResultDialog
         result={result}
         tasks={tasks}
+        onUndo={undoResult}
         onClose={() => {
           setResult(null);
+          wheel.current?.rest();
           wheel.current?.focus();
         }}
       />

@@ -1,8 +1,9 @@
 import { spinState } from "../lib/motion.js";
-import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { POINTER } from "../lib/art.js";
 import { randomIndex } from "../lib/game.js";
 import { reduceMotion } from "../lib/hooks.js";
+import { flipKeyFor, mod } from "../lib/wheel.js";
 import { playSleighBells, playTick } from "../lib/sound.js";
 import { Wreath } from "./Scenery.jsx";
 
@@ -16,10 +17,17 @@ const SLICE = [
 export const colorIndex = (i, n) => (n % 3 === 1 && i === n - 1 ? 1 : i % 3);
 
 const RAD = Math.PI / 180;
-const mod = (a, m) => ((a % m) + m) % m;
-// đường giảm tốc của vòng quay (≈ easeOutQuart). Vòng quay xoay bằng Web Animations nên chạy trên
+// đường giảm tốc của vòng quay (easeOutCubic: vận tốc giảm đều như có ma sát, đoạn cuối còn bò qua
+// khoảng một ô nên vẫn hồi hộp tới tiếng "tách" cuối). Vòng quay xoay bằng Web Animations nên chạy trên
 // luồng compositor của trình duyệt: vẫn mượt kể cả khi cảnh 3D đang làm trang bận.
-const SPIN_EASING = "cubic-bezier(.25, 1, .5, 1)";
+const SPIN_EASING = "cubic-bezier(.33, 1, .68, 1)";
+const R_FACE = 91; // bán kính mặt vòng quay (hệ toạ độ -100..100), vành kim loại từ 91 tới 100
+
+const polar = (deg, r) => `${(Math.cos(deg * RAD) * r).toFixed(2)} ${(Math.sin(deg * RAD) * r).toFixed(2)}`;
+const wedgePath = (index, n, r = R_FACE) => {
+  const step = 360 / n;
+  return `M0 0L${polar(index * step - step / 2, r)}A${r} ${r} 0 ${step > 180 ? 1 : 0} 1 ${polar(index * step + step / 2, r)}Z`;
+};
 
 function splitTitle(title, allowTwo) {
   const text = title.trim();
@@ -36,8 +44,9 @@ function splitTitle(title, allowTwo) {
 }
 
 // available[i] === false → ô đã hết lượt: phủ tối + con dấu "HẾT LƯỢT"
-function Slices({ tasks, available }) {
+function Slices({ tasks, available, rot }) {
   const outKey = tasks.map((_, i) => (available?.[i] === false ? 1 : 0)).join("");
+  const flipKey = flipKeyFor(tasks.length, rot);
   return useMemo(() => {
     const n = tasks.length;
     const step = 360 / n;
@@ -58,6 +67,7 @@ function Slices({ tasks, available }) {
       );
       const cx = (inner + outer) / 2;
       const out = outKey[i] === "1";
+      const flip = flipKey[i] === "1";
       const wedge = `M0 0L${point(i * step - step / 2)}A${R} ${R} 0 0 1 ${point(i * step + step / 2)}Z`;
       // con dấu co lại cho vừa bề rộng ô tại tâm chữ
       const stamp = Math.min(1, (cx * Math.tan((Math.min(step, 120) / 2) * RAD) * 2 * 0.82) / 46);
@@ -65,33 +75,92 @@ function Slices({ tasks, available }) {
         <g key={i} className={out ? "slice is-out" : "slice"}>
           <path d={wedge} fill={c.fill} stroke="#f5b82e" strokeWidth=".9" />
           {out && <path d={wedge} fill="#1a0d0a" fillOpacity=".58" />}
-          <g transform={`rotate(${i * step})`} opacity={out ? 0.42 : 1}>
-            {lines.map((line, k) => (
-              <text
-                key={k}
-                x={cx}
-                y={(k - (lines.length - 1) / 2) * fs * 1.15}
-                fontSize={fs}
-                fill={c.text}
-                textAnchor="middle"
-                dominantBaseline="central"
-              >
-                {line}
-              </text>
-            ))}
-          </g>
-          {out && (
-            <g transform={`rotate(${i * step}) translate(${cx} 0) rotate(-16) scale(${stamp.toFixed(3)})`}>
-              <rect x="-23" y="-7.5" width="46" height="15" rx="2.5" fill="#fff8ea" fillOpacity=".12" stroke="#ffe29a" strokeWidth="1.4" />
-              <text fontSize="8.2" fontWeight="800" letterSpacing=".6" fill="#ffe29a" textAnchor="middle" dominantBaseline="central">
-                HẾT LƯỢT
-              </text>
+          {/* gốc toạ độ đặt ở tâm chữ: lật 180° quanh đúng điểm này */}
+          <g transform={`rotate(${i * step}) translate(${cx} 0)`}>
+            <g className={`slice-label${flip ? " is-flipped" : ""}`}>
+              <g opacity={out ? 0.42 : 1}>
+                {lines.map((line, k) => (
+                  <text
+                    key={k}
+                    x="0"
+                    y={(k - (lines.length - 1) / 2) * fs * 1.15}
+                    fontSize={fs}
+                    fill={c.text}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                  >
+                    {line}
+                  </text>
+                ))}
+              </g>
+              {out && (
+                <g transform={`rotate(-16) scale(${stamp.toFixed(3)})`}>
+                  <rect x="-23" y="-7.5" width="46" height="15" rx="2.5" fill="#fff8ea" fillOpacity=".12" stroke="#ffe29a" strokeWidth="1.4" />
+                  <text fontSize="8.2" fontWeight="800" letterSpacing=".6" fill="#ffe29a" textAnchor="middle" dominantBaseline="central">
+                    HẾT LƯỢT
+                  </text>
+                </g>
+              )}
             </g>
-          )}
+          </g>
         </g>
       );
     });
-  }, [tasks, outKey]);
+  }, [tasks, outKey, flipKey]);
+}
+
+// chốt kim loại ở mỗi vách ngăn, sát vành: kim chỉ gõ vào đây mỗi lần qua ô
+function Pegs({ n }) {
+  return useMemo(() => {
+    const step = 360 / n;
+    return (
+      <g className="pegs">
+        {Array.from({ length: n }, (_, i) => {
+          const a = (i * step + step / 2) * RAD;
+          const x = Math.cos(a) * 86.5;
+          const y = Math.sin(a) * 86.5;
+          return (
+            <g key={i} transform={`translate(${x.toFixed(2)} ${y.toFixed(2)})`}>
+              <circle r="2.6" fill="#000" opacity=".28" cx=".5" cy=".7" />
+              <circle r="2.3" fill="url(#pegGold)" stroke="#7a4c03" strokeWidth=".45" />
+            </g>
+          );
+        })}
+      </g>
+    );
+  }, [n]);
+}
+
+/* Ô trúng: các ô khác tối đi, ô trúng loé sáng, vệt sáng quét từ tâm ra vành, viền vàng phát sáng.
+   live = false (sau khi đóng thẻ kết quả): chỉ còn viền vàng nhẹ đánh dấu ô vừa trúng. */
+function WinMark({ index, n, live }) {
+  const step = 360 / n;
+  const wedge = wedgePath(index, n);
+  const local = wedgePath(0, n); // cùng hình nhưng đặt ở góc 0, dùng làm khung cắt cho vệt sáng
+  return (
+    <g className={`win${live ? " is-live" : ""}`}>
+      <defs>
+        <clipPath id="winClip">
+          <path d={local} />
+        </clipPath>
+        <linearGradient id="winSweep" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stopColor="#fff6d6" stopOpacity="0" />
+          <stop offset=".55" stopColor="#fff6d6" stopOpacity=".75" />
+          <stop offset="1" stopColor="#fff6d6" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {live && (
+        <>
+          <path className="win-dim" d={`M${-R_FACE} 0A${R_FACE} ${R_FACE} 0 1 0 ${R_FACE} 0A${R_FACE} ${R_FACE} 0 1 0 ${-R_FACE} 0Z${wedge}`} fillRule="evenodd" />
+          <path className="win-flash" d={wedge} />
+          <g transform={`rotate(${index * step})`} clipPath="url(#winClip)">
+            <rect className="win-sweep" x="-30" y="-100" width="30" height="200" fill="url(#winSweep)" />
+          </g>
+        </>
+      )}
+      <path className="win-edge" d={wedge} />
+    </g>
+  );
 }
 
 const RIM_LIGHTS = Array.from({ length: 18 }, (_, i) => {
@@ -113,6 +182,10 @@ const Wheel = forwardRef(function Wheel({ tasks, available, canSpin, onResult, s
   const glowEl = useRef(null);
   const busy = useRef(false);
   const [spinning, setSpinning] = useState(false);
+  const [win, setWin] = useState(null); // { index, live } — ô vừa trúng
+  const [restRot, setRestRot] = useState(0); // góc lúc đứng yên, để lật chữ ở nửa trái cho đọc xuôi
+  const flipTimer = useRef(0);
+  useEffect(() => () => clearTimeout(flipTimer.current), []);
   const latest = useRef({ tasks, available, canSpin, onResult });
   latest.current = { tasks, available, canSpin, onResult };
 
@@ -128,6 +201,8 @@ const Wheel = forwardRef(function Wheel({ tasks, available, canSpin, onResult, s
     if (busy.current || !allowed || !open.length) return;
     busy.current = true;
     setSpinning(true);
+    setWin(null);
+    clearTimeout(flipTimer.current);
 
     const n = list.length;
     const step = 360 / n;
@@ -182,8 +257,28 @@ const Wheel = forwardRef(function Wheel({ tasks, available, canSpin, onResult, s
       spinState.speed = 0;
       if (glowEl.current) glowEl.current.style.opacity = "0";
       const index = mod(Math.round(-to / step), n);
+      setWin({ index, live: true });
+      // lật chữ ở nửa trái cho đọc xuôi — làm lúc thẻ kết quả đang che, đóng thẻ là chữ đã thẳng
+      flipTimer.current = setTimeout(() => setRestRot(mod(to, 360)), reduceMotion ? 0 : 1150);
+      // kim chỉ khựng lại và rung nhẹ vài nhịp tắt dần khi vòng quay dừng hẳn
+      if (!reduceMotion && pointerEl.current?.animate) {
+        pointerEl.current.animate(
+          [
+            { transform: "translateY(-50%) rotate(-13deg)" },
+            { transform: "translateY(-50%) rotate(5deg)" },
+            { transform: "translateY(-50%) rotate(-2.5deg)" },
+            { transform: "translateY(-50%) rotate(1deg)" },
+            { transform: "translateY(-50%) rotate(0deg)" },
+          ],
+          { duration: 620, easing: "ease-out" }
+        );
+      }
       const box = wheelEl.current.getBoundingClientRect();
-      latest.current.onResult(index, { x: box.left + box.width / 2, y: box.top + box.height / 2 });
+      latest.current.onResult(index, {
+        center: { x: box.left + box.width / 2, y: box.top + box.height / 2 },
+        pointer: { x: box.right, y: box.top + box.height / 2 },
+        rect: { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height },
+      });
       setTimeout(() => {
         busy.current = false;
         setSpinning(false);
@@ -192,7 +287,18 @@ const Wheel = forwardRef(function Wheel({ tasks, available, canSpin, onResult, s
     requestAnimationFrame(frame);
   }, []);
 
-  useImperativeHandle(ref, () => ({ spin, focus: () => hubEl.current?.focus({ preventScroll: true }) }), [spin]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      spin,
+      focus: () => hubEl.current?.focus({ preventScroll: true }),
+      // thẻ kết quả đã đóng: bỏ lớp làm tối, giữ viền vàng đánh dấu ô vừa trúng
+      rest: () => setWin((w) => (w ? { ...w, live: false } : w)),
+      // lượt vừa rồi bị bỏ (quay nhầm): xoá luôn dấu ô trúng
+      clearWin: () => setWin(null),
+    }),
+    [spin]
+  );
 
   return (
     <div className="plate">
@@ -200,43 +306,51 @@ const Wheel = forwardRef(function Wheel({ tasks, available, canSpin, onResult, s
       {showWreath && <Wreath />}
       <div className={`wheel${spinning ? " is-spinning" : ""}`} ref={wheelEl} onClick={spin}>
         <svg className="wheel-rot" ref={rotEl} viewBox="-100 -100 200 200" aria-hidden="true">
-          <Slices tasks={tasks} available={available} />
+          <defs>
+            <radialGradient id="pegGold" cx=".36" cy=".32" r=".75">
+              <stop offset="0" stopColor="#fffbe6" />
+              <stop offset=".4" stopColor="#f2c14e" />
+              <stop offset="1" stopColor="#9a6206" />
+            </radialGradient>
+          </defs>
+          <Slices tasks={tasks} available={available} rot={restRot} />
+          {win && <WinMark index={win.index} n={tasks.length} live={win.live} />}
+          <Pegs n={tasks.length} />
         </svg>
+        {/* lớp sơn bóng (đứng yên, ánh sáng từ trên-trái) + bóng của vành đổ lên mặt vòng quay */}
+        <div className="wheel-face" aria-hidden="true" />
+        {/* vành kim loại vàng: phản chiếu kiểu kim loại tiện tròn + gờ nổi */}
+        <div className="wheel-ring" aria-hidden="true" />
         <svg className="wheel-rim" ref={rimEl} viewBox="-100 -100 200 200" aria-hidden="true">
           <defs>
-            <radialGradient id="wheelShade" r="50%">
-              <stop offset="0" stopColor="#fff" stopOpacity=".14" />
-              <stop offset=".55" stopColor="#fff" stopOpacity="0" />
-              <stop offset=".8" stopColor="#000" stopOpacity="0" />
-              <stop offset="1" stopColor="#000" stopOpacity=".3" />
-            </radialGradient>
             <radialGradient id="rimGlow">
               <stop offset="0" stopColor="#fff3c4" stopOpacity="1" />
               <stop offset=".3" stopColor="#ffe07a" stopOpacity=".9" />
               <stop offset="1" stopColor="#ffd24a" stopOpacity="0" />
             </radialGradient>
-            <linearGradient id="rimGold" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#ffe9ae" />
-              <stop offset=".5" stopColor="#f5b82e" />
-              <stop offset="1" stopColor="#c98a10" />
-            </linearGradient>
+            {/* bóng đèn thuỷ tinh: điểm sáng lệch trên-trái */}
+            <radialGradient id="bulbRed" cx=".38" cy=".34" r=".72">
+              <stop offset="0" stopColor="#ffd0d3" />
+              <stop offset=".35" stopColor="#f0505a" />
+              <stop offset="1" stopColor="#8f1620" />
+            </radialGradient>
+            <radialGradient id="bulbWarm" cx=".38" cy=".34" r=".72">
+              <stop offset="0" stopColor="#ffffff" />
+              <stop offset=".4" stopColor="#fff4cf" />
+              <stop offset="1" stopColor="#d9a845" />
+            </radialGradient>
           </defs>
-          <circle r="91" fill="url(#wheelShade)" />
-          <circle r="95.5" fill="none" stroke="url(#rimGold)" strokeWidth="9" />
-          <circle r="99.5" fill="none" stroke="#8a5a06" strokeWidth="1" />
-          <circle r="91" fill="none" stroke="#8a5a06" strokeWidth=".8" />
           {RIM_LIGHTS.map((l, i) => (
             <g key={i} className={`rl p${i % 3}`}>
               <circle className="rl-glow" cx={l.x} cy={l.y} r="10" fill="url(#rimGlow)" />
+              <circle cx={l.x} cy={l.y} r="3.15" fill="#6b4300" opacity=".85" />
               <circle
                 className="rl-bulb tw"
                 style={{ animationDelay: l.odd ? "1.1s" : "0s" }}
                 cx={l.x}
                 cy={l.y}
-                r="2.3"
-                fill={l.odd ? "#ffffff" : "#e23b44"}
-                stroke="#8a5a06"
-                strokeWidth=".4"
+                r="2.4"
+                fill={l.odd ? "url(#bulbWarm)" : "url(#bulbRed)"}
               />
             </g>
           ))}

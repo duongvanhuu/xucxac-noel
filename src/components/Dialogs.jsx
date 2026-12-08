@@ -5,7 +5,7 @@ import { parseList, poolSummary, ruleLabel } from "../lib/game.js";
 import { colorIndex } from "./Wheel.jsx";
 
 /* <dialog> gốc của trình duyệt: có sẵn bẫy focus, phím Esc và lớp nền */
-function Modal({ open, onClose, className = "", labelledBy, children }) {
+function Modal({ open, onClose, className = "", labelledBy, style, children }) {
   const ref = useRef(null);
   useEffect(() => {
     const dlg = ref.current;
@@ -17,6 +17,7 @@ function Modal({ open, onClose, className = "", labelledBy, children }) {
       ref={ref}
       className={`card-dialog ${className}`}
       aria-labelledby={labelledBy}
+      style={style}
       onClose={onClose}
       onClick={(e) => {
         if (e.target === ref.current) ref.current.close(); // bấm ra ngoài thẻ để đóng
@@ -48,10 +49,36 @@ function PickValue({ pick }) {
   );
 }
 
-export function ResultDialog({ result, tasks, onClose }) {
+/* Quay nhầm: bấm một lần thì hỏi lại ngay trên nút, bấm lần nữa (trong 4 giây) mới bỏ lượt */
+function UndoButton({ onUndo }) {
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (!asking) return undefined;
+    const timer = setTimeout(() => setAsking(false), 4000);
+    return () => clearTimeout(timer);
+  }, [asking]);
+  return (
+    <button
+      type="button"
+      className={`undo-btn${asking ? " is-asking" : ""}`}
+      onClick={() => (asking ? onUndo() : setAsking(true))}
+    >
+      {asking ? "Bấm lần nữa để bỏ lượt này" : "Quay nhầm? Bỏ lượt này"}
+    </button>
+  );
+}
+
+export function ResultDialog({ result, tasks, onClose, onUndo }) {
   const task = result ? tasks[result.index] : null;
   return (
-    <Modal open={!!task} onClose={onClose} className="result" labelledBy="resultTitle">
+    <Modal
+      open={!!task}
+      onClose={onClose}
+      className={`result${result?.pick ? " has-pick" : ""}`}
+      labelledBy="resultTitle"
+      // thẻ bay ra từ chỗ kim chỉ (toạ độ so với giữa màn hình)
+      style={result?.from ? { "--fx": `${Math.round(result.from.x)}px`, "--fy": `${Math.round(result.from.y)}px` } : undefined}
+    >
       {task && (
         <div className="result-wrap">
           <svg className="santa" viewBox="0 0 220 132" aria-hidden="true" dangerouslySetInnerHTML={{ __html: SANTA }} />
@@ -65,6 +92,7 @@ export function ResultDialog({ result, tasks, onClose }) {
               <form method="dialog">
                 <button className="roll-btn roll-btn--sm" autoFocus>Tiếp tục</button>
               </form>
+              {result.undo && onUndo && <UndoButton key={result.undo.t} onUndo={onUndo} />}
             </div>
           </div>
           <span className="mitt mitt-l" aria-hidden="true" />
@@ -175,6 +203,25 @@ function SettingsForm({ tasks, lists, used, theme, onTheme, quality, qualitySett
   const townCount = parseList(townsText).length;
   const lastInput = useRef(null);
   const focusLast = useRef(false);
+  const fields = useRef(null);
+
+  // vùng cuộn: đánh dấu còn nội dung phía trên / phía dưới để CSS làm mờ mép tương ứng
+  // (không có dấu hiệu này, hàng bị cắt ngang ở mép dưới trông như lỗi giao diện)
+  useEffect(() => {
+    const el = fields.current;
+    if (!el) return undefined;
+    const update = () => {
+      el.dataset.above = el.scrollTop > 2 ? "1" : "0";
+      el.dataset.below = el.scrollTop + el.clientHeight < el.scrollHeight - 2 ? "1" : "0";
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      el.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  });
 
   useEffect(() => {
     if (focusLast.current) {
@@ -205,7 +252,7 @@ function SettingsForm({ tasks, lists, used, theme, onTheme, quality, qualitySett
         <p>Thay đổi được lưu trên trình duyệt của máy này.</p>
       </div>
 
-      <div className="settings-fields">
+      <div className="settings-fields" ref={fields}>
         <GameStatus tasks={tasks} lists={lists} used={used} onNewGame={onNewGame} />
 
         <p className="settings-section">Giao diện</p>

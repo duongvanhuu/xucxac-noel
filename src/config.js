@@ -18,7 +18,7 @@ const config = {
   subtitle: "Quay một vòng — nhận ngay thử thách của Ông già Noel!",
 
   // giao diện mặc định: "noel" (đỏ), "night" (đêm tuyết xanh), "pine" (xanh thông)
-  theme: "noel",
+  theme: "night",
 
   // Cây thông lớn bên trái mặc định được vẽ bằng code (lá kim, đèn, quả châu).
   // Muốn dùng ảnh cây thông thật: bỏ file PNG nền trong suốt vào public/assets/

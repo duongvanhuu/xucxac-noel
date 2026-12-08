@@ -39,12 +39,16 @@ Mỗi ô có thể có `rule` trong `src/config.js` (chỉ sửa ở file này):
 - Danh sách 50 người (`players`) và danh sách quê (`hometowns`) nằm trong `src/config.js`; cũng sửa được trong ⚙ (mỗi dòng một tên).
 - ⚙ → **Tình hình ván** cho biết ai / tháng nào / quê nào đã ra; **Bắt đầu ván mới** xoá những thứ đó cùng lịch sử quay.
 - Kết quả bốc được lưu trên trình duyệt ngay khi vòng quay dừng, tải lại trang không mất.
+- Quay nhầm: trên thẻ kết quả bấm **Quay nhầm? Bỏ lượt này** (bấm 2 lần để chắc chắn) → lượt đó bị xoá khỏi lịch sử,
+  người / tháng / quê vừa bốc được trả lại danh sách.
 - Chạy kiểm tra logic luật: `npm test`.
 
 ## Phím tắt
 
 - `Space` hoặc bấm vào vòng quay: quay
 - `F`: bật/tắt toàn màn hình (dùng cho máy chiếu)
+- `M`: bật/tắt âm thanh
+- Rê chuột lên các nút góc trên phải để xem tên nút và phím tắt
 - `Esc`: đóng thẻ kết quả
 
 ## Deploy lên Vercel (miễn phí)
@@ -65,7 +69,7 @@ index.html                  ← trang gốc của Vite
 public/assets/              ← logo Secomus, BOGOS
 src/config.js               ← nội dung, giao diện mặc định
 src/App.jsx                 ← bố cục trang, trạng thái chung
-src/components/Wheel.jsx    ← vòng quay, kim chỉ, logic quay
+src/components/Wheel.jsx    ← vòng quay (vành kim loại, mặt sơn bóng, chốt), kim chỉ, logic quay, ô trúng sáng lên
 src/components/Scene3D.jsx  ← khung chứa cảnh trang trí 3D (tự chuyển sang SVG nếu máy không có WebGL)
 src/three/scene.js          ← dựng cảnh 3D (Three.js): ánh sáng, bóng đổ, bố cục theo màn hình, hoạt ảnh
 src/three/tree.js           ← cây thông linh sam (cả cây lớn bên trái): tầng cành, tuyết đọng, quả châu, chuỗi hạt, dây đèn, ngôi sao
@@ -76,12 +80,14 @@ src/three/drops.js          ← quà rơi từ xe tuần lộc (mỗi lần 1–
 src/three/decor.js          ← hai người tuyết (tải từ mô hình GLB, dự phòng bằng code), vòng nguyệt quế, dây thông
 src/three/common.js         ← vật liệu, tán lá, đèn, nơ dùng chung
 src/three/textures.js       ← texture vẽ bằng canvas: cành thông, giấy gói, tuyết
-src/components/Sky.jsx      ← trăng, sao (xe tuần lộc vẽ phẳng chỉ dùng khi không có 3D)
+src/components/Sky.jsx      ← trời sao + Ngân Hà, trăng tròn, sao sáng nhấp nháy (xe tuần lộc vẽ phẳng chỉ dùng khi không có 3D)
 src/components/ShootingStars.jsx ← mưa sao băng trên canvas: 3 cỡ sao, đuôi nhiều lớp, đầu sao 4 cánh, bụi sao, đợt mưa sao băng
 src/components/Scenery.jsx  ← bản trang trí SVG dự phòng
-src/components/SnowCanvas.jsx ← tuyết rơi nhiều tầng xa gần (hạt mềm, tinh thể, bokeh, gió giật), pháo giấy
+src/components/SnowCanvas.jsx ← tuyết rơi nhiều tầng xa gần (hạt mềm, tinh thể, bokeh, gió giật), pháo giấy hai mặt bắn từ hai bên vòng quay
 src/components/ResultsPanel.jsx ← khung "Kết quả đã quay" bên phải
 src/components/Dialogs.jsx  ← thẻ kết quả, lịch sử, cài đặt
+src/lib/wheel.js            ← hình học vòng quay: lật chữ ở nửa trái cho đọc xuôi (có kiểm tra trong npm test)
+src/lib/nightsky.js         ← vẽ trời sao, Ngân Hà, mặt trăng trên canvas (chỉ vẽ một lần, không tốn gì mỗi khung hình)
 src/lib/pine.js             ← vẽ lá kim bằng SVG cho bản dự phòng
 src/lib/sound.js            ← âm thanh tổng hợp (không cần file nhạc)
 src/styles.css              ← toàn bộ CSS, gồm 3 bộ giao diện
