@@ -1,11 +1,13 @@
 import { useEffect, useRef } from "react";
 import { drawMoon, drawStarfield } from "../lib/nightsky.js";
 import { seeded } from "../lib/pine.js";
+import { LandImage, SkyImage, Twinkle, useNightSky } from "./NightSky.jsx";
 import ShootingStars from "./ShootingStars.jsx";
 
 /*
- * Bầu trời phía sau mọi thứ: trời sao + Ngân Hà (canvas tĩnh), trăng tròn, vài sao sáng lấp lánh,
- * sao băng và ông già Noel cùng xe tuần lộc bay ngang trời theo chu kỳ.
+ * Bầu trời phía sau mọi thứ, sao băng và ông già Noel cùng xe tuần lộc bay ngang trời theo chu kỳ.
+ * - Đêm tuyết: trời như ảnh chụp — Ngân Hà, Orion, trăng lưỡi liềm, núi tuyết xa (NightSky.jsx, lib/galaxy.js).
+ * - Giao diện khác: trời sao + Ngân Hà mờ (canvas tĩnh), trăng tròn, vài sao sáng lấp lánh.
  */
 
 const rnd = seeded(2026);
@@ -56,18 +58,18 @@ function Starfield({ lite }) {
   return <canvas className="starfield" ref={ref} />;
 }
 
-function Moon() {
+function Moon({ crescent = false }) {
   // vẽ trăng gấp đôi độ nét rồi thu nhỏ: mặt trăng mịn, không lộ vân lưới của gradient
   const ref = useCanvasPaint((g, w) => {
     const px = Math.round(w * Math.min(window.devicePixelRatio || 1, 2) * 2);
     const big = document.createElement("canvas");
     big.width = big.height = px;
-    drawMoon(big.getContext("2d"), px);
+    drawMoon(big.getContext("2d", { willReadFrequently: crescent }), px, { crescent });
     g.imageSmoothingQuality = "high";
     g.drawImage(big, 0, 0, w, w);
-  }, []);
+  }, [crescent]);
   return (
-    <div className="moon">
+    <div className={`moon${crescent ? " moon--crescent" : ""}`}>
       <canvas ref={ref} />
     </div>
   );
@@ -149,9 +151,24 @@ function Sleigh() {
   );
 }
 
-export default function Sky({ sleigh = true, lite = false }) {
+// Đêm tuyết: thứ tự lớp — trời → trăng → sao sáng → sao băng → xe tuần lộc → núi (núi che sao băng rơi thấp)
+function NightLayers({ sleigh, lite }) {
+  const night = useNightSky(lite);
   return (
-    <div className="sky" aria-hidden="true">
+    <>
+      <SkyImage night={night} />
+      <Moon crescent />
+      <Twinkle night={night} lite={lite} />
+      <ShootingStars lite={lite} />
+      {sleigh && <Sleigh />}
+      <LandImage night={night} />
+    </>
+  );
+}
+
+function ClassicLayers({ sleigh, lite }) {
+  return (
+    <>
       <Starfield lite={lite} />
       <Moon />
       {STARS.map((s, i) => (
@@ -163,6 +180,14 @@ export default function Sky({ sleigh = true, lite = false }) {
       ))}
       <ShootingStars lite={lite} />
       {sleigh && <Sleigh />}
+    </>
+  );
+}
+
+export default function Sky({ sleigh = true, lite = false, theme = "night" }) {
+  return (
+    <div className="sky" aria-hidden="true">
+      {theme === "night" ? <NightLayers sleigh={sleigh} lite={lite} /> : <ClassicLayers sleigh={sleigh} lite={lite} />}
     </div>
   );
 }

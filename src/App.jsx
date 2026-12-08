@@ -112,7 +112,8 @@ export default function App() {
   const [used, setUsed] = useStoredState("xxnoel.game.v1", {}, validUsed); // những gì đã ra, theo nhóm
   const [history, setHistory] = useStoredState("xxnoel.history.v1", [], validHistory);
   const [muted, setMuted] = useStoredState("xxnoel.muted", false, (v) => (typeof v === "boolean" ? v : undefined));
-  const [theme, setTheme] = useStoredState("xxnoel.theme", validTheme(config.theme) || "noel", validTheme);
+  // khoá .v2: mọi máy (kể cả máy từng chọn giao diện khác) mở lại đều vào Đêm tuyết mặc định
+  const [theme, setTheme] = useStoredState("xxnoel.theme.v2", validTheme(config.theme) || "night", validTheme);
   // chất lượng đồ hoạ: người dùng chọn "auto" | "high" | "low"; "auto" tự hạ xuống "low" nếu máy chạy chậm
   const [qualitySetting, setQualitySetting] = useStoredState("xxnoel.quality", "auto", validQuality);
   const [autoQ, setAutoQ] = useState(autoQuality);
@@ -226,7 +227,7 @@ export default function App() {
         <symbol id="holly" viewBox="-50 -34 100 52" dangerouslySetInnerHTML={{ __html: HOLLY }} />
       </svg>
 
-      <Sky sleigh={!use3D} lite={lite} />
+      <Sky sleigh={!use3D} lite={lite} theme={theme} />
       <SnowCanvas ref={snow} lite={lite} />
       {use3D ? (
         // key: đổi chất lượng thì dựng lại cảnh trên canvas mới (khử răng cưa chỉ đặt được lúc tạo WebGL)

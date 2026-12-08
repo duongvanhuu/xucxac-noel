@@ -175,8 +175,11 @@ const MARIA = [
   [-0.02, -0.08, 0.1, 0.3], // Vịnh Giữa
 ];
 
-/* Mặt trăng tròn: nền cao nguyên sáng, các biển tối loang lổ, hố va chạm, hố Tycho với tia sáng, viền tối nhẹ. */
-export function drawMoon(g, S) {
+/*
+ * Mặt trăng: nền cao nguyên sáng, các biển tối loang lổ, hố va chạm, hố Tycho với tia sáng, viền tối nhẹ.
+ * crescent: trăng lưỡi liềm — phía sáng bên trái hơi chếch xuống, phần tối còn ánh tro (ánh sáng Trái Đất hắt lên).
+ */
+export function drawMoon(g, S, { crescent = false } = {}) {
   const rnd = seeded(1987);
   const R = S / 2;
   g.clearRect(0, 0, S, S);
@@ -256,4 +259,35 @@ export function drawMoon(g, S) {
   g.fillStyle = gr;
   g.fillRect(0, 0, S, S);
   g.restore();
+  if (crescent) shadeCrescent(g, S);
+}
+
+// chiếu sáng từng điểm ảnh như một quả cầu: góc pha 115° (sáng ~30%), đường phân sáng tối mềm
+function shadeCrescent(g, S) {
+  const R = S / 2;
+  const alpha = (108 * Math.PI) / 180;
+  const theta = (160 * Math.PI) / 180; // hướng phía sáng trên màn hình (trục y hướng xuống)
+  const Lx = Math.sin(alpha) * Math.cos(theta);
+  const Ly = Math.sin(alpha) * Math.sin(theta);
+  const Lz = Math.cos(alpha);
+  const img = g.getImageData(0, 0, S, S);
+  const d = img.data;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const nx = (x + 0.5 - R) / R;
+      const ny = (y + 0.5 - R) / R;
+      const r2 = nx * nx + ny * ny;
+      if (r2 >= 1) continue;
+      const dot = nx * Lx + ny * Ly + Math.sqrt(1 - r2) * Lz;
+      const t = clamp01((dot + 0.035) / 0.105);
+      const lit = t * t * (3 - 2 * t);
+      // phần tối: khí quyển nằm trước mặt trăng nên trời vẫn "phủ" lên — gần trong suốt, chỉ còn ánh tro xanh mờ
+      const i = (y * S + x) * 4;
+      d[i] *= lit + (1 - lit) * 0.36;
+      d[i + 1] *= lit + (1 - lit) * 0.42;
+      d[i + 2] *= lit + (1 - lit) * 0.55;
+      d[i + 3] *= lit + (1 - lit) * 0.16;
+    }
+  }
+  g.putImageData(img, 0, 0);
 }

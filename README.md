@@ -80,14 +80,16 @@ src/three/drops.js          ← quà rơi từ xe tuần lộc (mỗi lần 1–
 src/three/decor.js          ← hai người tuyết (tải từ mô hình GLB, dự phòng bằng code), vòng nguyệt quế, dây thông
 src/three/common.js         ← vật liệu, tán lá, đèn, nơ dùng chung
 src/three/textures.js       ← texture vẽ bằng canvas: cành thông, giấy gói, tuyết
-src/components/Sky.jsx      ← trời sao + Ngân Hà, trăng tròn, sao sáng nhấp nháy (xe tuần lộc vẽ phẳng chỉ dùng khi không có 3D)
+src/components/Sky.jsx      ← bầu trời: Đêm tuyết dùng NightSky; giao diện khác: trời sao + Ngân Hà mờ, trăng tròn (xe tuần lộc vẽ phẳng chỉ dùng khi không có 3D)
+src/components/NightSky.jsx ← trời Đêm tuyết: nhận ảnh từ worker, sao sáng lấp lánh, dãy núi xa
 src/components/ShootingStars.jsx ← mưa sao băng trên canvas: 3 cỡ sao, đuôi nhiều lớp, đầu sao 4 cánh, bụi sao, đợt mưa sao băng
 src/components/Scenery.jsx  ← bản trang trí SVG dự phòng
 src/components/SnowCanvas.jsx ← tuyết rơi nhiều tầng xa gần (hạt mềm, tinh thể, bokeh, gió giật), pháo giấy hai mặt bắn từ hai bên vòng quay
 src/components/ResultsPanel.jsx ← khung "Kết quả đã quay" bên phải
 src/components/Dialogs.jsx  ← thẻ kết quả, lịch sử, cài đặt
 src/lib/wheel.js            ← hình học vòng quay: lật chữ ở nửa trái cho đọc xuôi (có kiểm tra trong npm test)
-src/lib/nightsky.js         ← vẽ trời sao, Ngân Hà, mặt trăng trên canvas (chỉ vẽ một lần, không tốn gì mỗi khung hình)
+src/lib/nightsky.js         ← vẽ trời sao, Ngân Hà, mặt trăng (tròn / lưỡi liềm) trên canvas (chỉ vẽ một lần, không tốn gì mỗi khung hình)
+src/lib/galaxy.js           ← trời Đêm tuyết như ảnh chụp: Ngân Hà lõi vàng, bụi tối, tinh vân, chòm Orion, núi tuyết xa (tính trong galaxy.worker.js, có kiểm tra trong npm test)
 src/lib/pine.js             ← vẽ lá kim bằng SVG cho bản dự phòng
 src/lib/sound.js            ← âm thanh tổng hợp (không cần file nhạc)
 src/styles.css              ← toàn bộ CSS, gồm 3 bộ giao diện
