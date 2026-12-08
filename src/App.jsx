@@ -1,0 +1,236 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import config, { MAX_TASKS, MIN_TASKS, THEMES } from "./config.js";
+import { HOLLY } from "./lib/art.js";
+import { reduceMotion, useStoredState } from "./lib/hooks.js";
+import { playChime, setMuted as setSoundMuted } from "./lib/sound.js";
+import { HistoryDialog, ResultDialog, SettingsDialog } from "./components/Dialogs.jsx";
+import { Garland, Ground } from "./components/Scenery.jsx";
+import Scene3D from "./components/Scene3D.jsx";
+import Sky from "./components/Sky.jsx";
+import SnowCanvas from "./components/SnowCanvas.jsx";
+import ResultsPanel from "./components/ResultsPanel.jsx";
+import Wheel from "./components/Wheel.jsx";
+
+const HISTORY_MAX = 100;
+const defaultTasks = () => config.tasks.slice(0, MAX_TASKS).map((t) => ({ title: t.title, desc: t.desc }));
+
+const validTasks = (v) =>
+  Array.isArray(v) && v.length >= MIN_TASKS && v.length <= MAX_TASKS
+    ? v.map((t, i) => ({ title: String(t?.title || `Thử thách ${i + 1}`), desc: String(t?.desc || "") }))
+    : undefined;
+const validHistory = (v) =>
+  Array.isArray(v) ? v.filter((x) => x && x.n >= 1 && x.n <= MAX_TASKS && x.t).slice(0, HISTORY_MAX) : undefined;
+const validTheme = (v) => (THEMES.some((t) => t.id === v) ? v : undefined);
+
+function toggleFullscreen() {
+  const el = document.documentElement;
+  if (!document.fullscreenElement) (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
+  else (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+}
+
+function Toolbar({ muted, onMute, onHistory, onSettings }) {
+  return (
+    <div className="toolbar">
+      <button className="icon-btn" type="button" aria-pressed={muted} title={muted ? "Bật âm thanh" : "Tắt âm thanh"} onClick={onMute}>
+        <svg className="ic-on" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9v6h4l5 4V5L8 9H4z" />
+          <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+        <svg className="ic-off" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9v6h4l5 4V5L8 9H4z" />
+          <path d="M17 9l5 6M22 9l-5 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+        <span className="sr-only">Âm thanh</span>
+      </button>
+      <button className="icon-btn" type="button" title="Toàn màn hình (phím F)" onClick={toggleFullscreen}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+        <span className="sr-only">Toàn màn hình</span>
+      </button>
+      <button className="icon-btn" type="button" title="Lịch sử lượt quay" onClick={onHistory}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M8 6h12M8 12h12M8 18h12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="4" cy="6" r="1.4" /><circle cx="4" cy="12" r="1.4" /><circle cx="4" cy="18" r="1.4" />
+        </svg>
+        <span className="sr-only">Lịch sử lượt quay</span>
+      </button>
+      <button className="icon-btn" type="button" title="Cài đặt vòng quay" onClick={onSettings}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z" fill="none" stroke="currentColor" strokeWidth="1.8" />
+          <path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4-2-1.6z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+        </svg>
+        <span className="sr-only">Cài đặt</span>
+      </button>
+    </div>
+  );
+}
+
+// tia lấp lánh nhỏ loé lên trên chữ tiêu đề
+const Glint = ({ x, y, d }) => (
+  <svg className="glint" viewBox="-10 -10 20 20" aria-hidden="true" style={{ left: x, top: y, animationDelay: d }}>
+    <path d="M0 -10 L1.6 -1.6 L10 0 L1.6 1.6 L0 10 L-1.6 1.6 L-10 0 L-1.6 -1.6Z" />
+  </svg>
+);
+
+const Holly = ({ flip }) => (
+  <svg className={`holly${flip ? " holly--flip" : ""}`} aria-hidden="true">
+    <use href="#holly" />
+  </svg>
+);
+
+export default function App() {
+  const [tasks, setTasks] = useStoredState("xxnoel.tasks.v1", defaultTasks, validTasks);
+  const [history, setHistory] = useStoredState("xxnoel.history.v1", [], validHistory);
+  const [muted, setMuted] = useStoredState("xxnoel.muted", false, (v) => (typeof v === "boolean" ? v : undefined));
+  const [theme, setTheme] = useStoredState("xxnoel.theme", validTheme(config.theme) || "noel", validTheme);
+  const [result, setResult] = useState(null); // { index }
+  const [announce, setAnnounce] = useState("");
+  const [dialog, setDialog] = useState(null); // "settings" | "history" | null
+  const [use3D, setUse3D] = useState(true); // tắt nếu trình duyệt không chạy được WebGL
+  const disable3D = useCallback(() => setUse3D(false), []);
+  const wheel = useRef(null);
+  const snow = useRef(null);
+
+  setSoundMuted(muted);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  const canSpin = !result && !dialog;
+
+  const handleResult = useCallback(
+    (index, center) => {
+      const task = tasks[index];
+      setHistory((h) => [{ n: index + 1, title: task.title, t: Date.now() }, ...h].slice(0, HISTORY_MAX));
+      setAnnounce(`Dừng ở ô số ${index + 1}: ${task.title}. ${task.desc}`);
+      snow.current?.burst(center.x, center.y);
+      playChime();
+      setTimeout(() => setResult({ index }), reduceMotion ? 80 : 650);
+    },
+    [tasks, setHistory]
+  );
+
+  // Space để quay, F để bật/tắt toàn màn hình
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = e.target?.tagName || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        wheel.current?.spin();
+      } else if (e.key === "f" || e.key === "F") {
+        toggleFullscreen();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <>
+      <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
+        <symbol id="holly" viewBox="-50 -34 100 52" dangerouslySetInnerHTML={{ __html: HOLLY }} />
+      </svg>
+
+      <Sky sleigh={!use3D} />
+      <SnowCanvas ref={snow} />
+      {use3D ? (
+        <Scene3D onFail={disable3D} />
+      ) : (
+        <>
+          <Ground />
+          <Garland />
+        </>
+      )}
+      <Toolbar
+        muted={muted}
+        onMute={() => setMuted((m) => !m)}
+        onHistory={() => setDialog("history")}
+        onSettings={() => setDialog("settings")}
+      />
+
+      <main className="layout">
+        <div className="left">
+          <header className="top">
+            <div className="tags">
+              <figure className="tag" style={{ "--sway": -1 }}>
+                <span className="tag-string" aria-hidden="true" />
+                <div className="tag-card">
+                  <img src="/assets/secomus-logo.png" alt="Secomus" width="900" height="547" />
+                </div>
+              </figure>
+              <figure className="tag" style={{ "--sway": 1 }}>
+                <span className="tag-string" aria-hidden="true" />
+                <div className="tag-card">
+                  <div className="bogos-mark" role="img" aria-label="BOGOS" />
+                </div>
+              </figure>
+            </div>
+
+            <p className="merry">
+              <Holly />
+              <span className="merry-text">
+                {config.merry}
+                <Glint x="12%" y="18%" d="3.1s" />
+                <Glint x="88%" y="30%" d="5.4s" />
+              </span>
+              <Holly flip />
+            </p>
+            <h1 className="title" aria-label={config.title}>
+              <span aria-hidden="true">
+                {Array.from(config.title.normalize("NFC")).map((ch, i) => (
+                  <span key={i} className="ch" style={{ "--i": i }}>
+                    {ch === " " ? "\u00a0" : ch}
+                  </span>
+                ))}
+              </span>
+              <Glint x="4%" y="14%" d="2.4s" />
+              <Glint x="31%" y="72%" d="3.7s" />
+              <Glint x="55%" y="8%" d="4.6s" />
+              <Glint x="79%" y="66%" d="2.9s" />
+              <Glint x="97%" y="20%" d="5.9s" />
+            </h1>
+            <p className="subtitle">{config.subtitle}</p>
+          </header>
+
+          <section className="stage" aria-label="Vòng quay">
+            <Wheel ref={wheel} tasks={tasks} canSpin={canSpin} onResult={handleResult} showWreath={!use3D} />
+            <p className="sr-only" aria-live="assertive">{announce}</p>
+          </section>
+        </div>
+        <ResultsPanel history={history} tasks={tasks} />
+      </main>
+
+      <footer className="foot">Merry Christmas &amp; Happy New Year 2027 · Secomus × BOGOS</footer>
+
+      <ResultDialog
+        result={result}
+        tasks={tasks}
+        onClose={() => {
+          setResult(null);
+          wheel.current?.focus();
+        }}
+      />
+      <HistoryDialog
+        open={dialog === "history"}
+        history={history}
+        onClear={() => setHistory([])}
+        onClose={() => setDialog(null)}
+      />
+      <SettingsDialog
+        open={dialog === "settings"}
+        tasks={tasks}
+        theme={theme}
+        onTheme={setTheme}
+        onSave={(next) => {
+          setTasks(next);
+          setDialog(null);
+        }}
+        onClose={() => setDialog(null)}
+      />
+    </>
+  );
+}
