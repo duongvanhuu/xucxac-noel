@@ -38,21 +38,24 @@ function piece(x, y, ang, speed) {
 /* Tuyết rơi + pháo giấy trên một canvas phủ toàn màn hình.
    ref.celebrate({ rect, pointer }) — hai ống pháo hai bên chân vòng quay bắn chéo vào giữa + chùm nổ ở kim chỉ.
    ref.burst(x, y) — một chùm nổ tại một điểm.
-   lite: chế độ đồ hoạ nhẹ — độ nét 1x, ít bông tuyết và pháo giấy hơn. */
-const SnowCanvas = forwardRef(function SnowCanvas({ lite = false }, ref) {
+   lite: chế độ đồ hoạ nhẹ — độ nét 1x, ít bông tuyết và pháo giấy hơn.
+   minimal: đồ hoạ Siêu nhẹ — không tuyết rơi, pháo giấy ít hơn nữa; canvas chỉ chạy lúc đang có pháo giấy. */
+const SnowCanvas = forwardRef(function SnowCanvas({ lite = false, minimal = false }, ref) {
   const canvasRef = useRef(null);
   const confetti = useRef([]);
+  const wake = useRef(() => {}); // chạy lại vòng vẽ nếu đang nghỉ
 
   useImperativeHandle(ref, () => {
-    const burst = (x, y, count = lite ? 24 : 46) => {
+    const burst = (x, y, count = minimal ? 16 : lite ? 24 : 46) => {
       if (reduceMotion) return;
       for (let i = 0; i < count; i++) confetti.current.push(piece(x, y, Math.random() * Math.PI * 2, rand(3, 10)));
+      wake.current();
     };
     return {
       burst,
       celebrate({ rect, pointer }) {
         if (reduceMotion) return;
-        const per = lite ? 36 : 72;
+        const per = minimal ? 24 : lite ? 36 : 72;
         const y = rect.bottom - rect.height * 0.06;
         const power = Math.min(1.4, Math.max(0.6, rect.height / 600)); // vòng quay to thì bắn mạnh hơn
         // ống trái bắn lên chéo sang phải, ống phải đối xứng
@@ -231,7 +234,8 @@ const SnowCanvas = forwardRef(function SnowCanvas({ lite = false }, ref) {
       canvas.width = Math.floor(W * dpr);
       canvas.height = Math.floor(H * dpr);
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const target = reduceMotion ? 0 : Math.round(lite ? Math.min(120, (W * H) / 12000) : Math.min(260, (W * H) / 6000));
+      const target =
+        reduceMotion || minimal ? 0 : Math.round(lite ? Math.min(120, (W * H) / 12000) : Math.min(260, (W * H) / 6000));
       flakes.length = 0;
       for (let i = 0; i < target; i++) flakes.push(spawn({ kind: pickKind(i, target) }, true));
     };
@@ -368,17 +372,28 @@ const SnowCanvas = forwardRef(function SnowCanvas({ lite = false }, ref) {
       drawSnow(t, dt);
       if (confetti.current.length) drawConfetti(dt);
       c.globalAlpha = 1;
+      // không tuyết rơi (Siêu nhẹ) và pháo giấy đã rơi hết: khung vừa xoá trắng là khung cuối, nghỉ tới lượt trúng sau
+      if (!flakes.length && !confetti.current.length) {
+        raf = 0;
+        last = 0;
+        return;
+      }
       raf = requestAnimationFrame(tick);
+    };
+    const run = () => {
+      if (!raf) raf = requestAnimationFrame(tick);
     };
 
     resize();
     window.addEventListener("resize", resize);
-    raf = requestAnimationFrame(tick);
+    wake.current = run;
+    run();
     return () => {
+      wake.current = () => {};
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
     };
-  }, [lite]);
+  }, [lite, minimal]);
 
   return <canvas id="sky" ref={canvasRef} aria-hidden="true" />;
 });

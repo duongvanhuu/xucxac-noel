@@ -64,6 +64,33 @@ export function isExhausted(task, lists, used) {
 
 export const availability = (tasks, lists, used) => tasks.map((t) => !isExhausted(t, lists, used));
 
+/*
+ * Vòng đầu: mọi ô đều ra đủ 1 lượt rồi vòng quay mới dừng ngẫu nhiên hoàn toàn (6 ô → 6 lượt đầu ra đủ 6 ô,
+ * thứ tự ngẫu nhiên). Lượt ở vòng đầu vẫn bốc người / tháng / quê và trừ lượt như mọi lượt khác.
+ * Ô đã ra được ghi theo tên ô trong used[SEEN], cùng chỗ với người / tháng / quê đã ra: "Bỏ lượt này" trả lại,
+ * "Bắt đầu ván mới" xoá luôn. Ghi theo tên (không theo số thứ tự) để thêm / xoá ô giữa ván không làm lệch.
+ * Ô hết lượt trước khi kịp ra thì bỏ qua (vòng quay không dừng ở ô hết lượt).
+ */
+export const SEEN = "#cells"; // khoá riêng, không trùng tên nhóm nào trong rule.pool
+
+// các ô (còn lượt) chưa ra ở vòng đầu; rỗng = vòng đầu đã xong
+export function firstRoundLeft(tasks, available, used) {
+  const seen = new Set(used[SEEN] || []);
+  return tasks.map((_, i) => i).filter((i) => available[i] !== false && !seen.has(tasks[i].title));
+}
+
+// các ô vòng quay được phép dừng ở lượt tới: còn ô chưa ra ở vòng đầu thì chỉ chọn trong đó
+export function spinPool(tasks, available, used) {
+  const left = firstRoundLeft(tasks, available, used);
+  return left.length ? left : tasks.map((_, i) => i).filter((i) => available[i] !== false);
+}
+
+// ghi ô vừa trúng vào danh sách đã ra (trả về used mới, không sửa used cũ)
+export function markSeen(used, title) {
+  const seen = used[SEEN] || [];
+  return seen.includes(title) ? used : { ...used, [SEEN]: [...seen, title] };
+}
+
 // bốc 1 giá trị cho ô; trả về used mới (không sửa used cũ)
 export function draw(task, lists, used, rand = randomIndex) {
   const rule = activeRule(task, lists);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import config, { MAX_TASKS, MIN_TASKS, THEMES } from "../config.js";
 import { SANTA } from "../lib/art.js";
-import { parseList, poolSummary, ruleLabel } from "../lib/game.js";
+import { availability, firstRoundLeft, parseList, poolSummary, ruleLabel, SEEN } from "../lib/game.js";
 import { colorIndex } from "./Wheel.jsx";
 
 /* <dialog> gốc của trình duyệt: có sẵn bẫy focus, phím Esc và lớp nền */
@@ -150,30 +150,49 @@ export function HistoryDialog({ open, history, onClear, onClose }) {
   );
 }
 
+// vòng đầu: bao nhiêu ô đã ra, còn ô nào chưa ra
+function FirstRound({ tasks, lists, used }) {
+  const left = firstRoundLeft(tasks, availability(tasks, lists, used), used);
+  const seen = new Set(used[SEEN] || []);
+  const done = tasks.filter((t) => seen.has(t.title)).length;
+  return (
+    <li>
+      <span className="gs-cells">Vòng đầu</span>
+      <span className="gs-count">
+        {done}/{done + left.length}
+      </span>
+      <span className="gs-list">
+        {left.length
+          ? `Mỗi ô ra 1 lượt trước rồi mới quay ngẫu nhiên. Chưa ra: ô ${left.map((i) => i + 1).join(", ")}`
+          : "Mọi ô đã ra đủ 1 lượt, giờ quay ngẫu nhiên."}
+      </span>
+    </li>
+  );
+}
+
 function GameStatus({ tasks, lists, used, onNewGame }) {
   const summary = poolSummary(tasks, lists, used);
   return (
     <>
       <p className="settings-section" style={{ marginTop: 0 }}>Tình hình ván</p>
-      {summary.length > 0 && (
-        <ul className="game-status">
-          {summary.map((g) => (
-            <li key={g.pool}>
-              <span className="gs-cells">Ô {g.cells.join(", ")}</span>
-              <span className="gs-count">
-                {g.count}/{g.total}
-              </span>
-              <span className="gs-list">{g.shown.length ? g.shown.join(", ") : "Chưa ra lượt nào"}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="game-status">
+        <FirstRound tasks={tasks} lists={lists} used={used} />
+        {summary.map((g) => (
+          <li key={g.pool}>
+            <span className="gs-cells">Ô {g.cells.join(", ")}</span>
+            <span className="gs-count">
+              {g.count}/{g.total}
+            </span>
+            <span className="gs-list">{g.shown.length ? g.shown.join(", ") : "Chưa ra lượt nào"}</span>
+          </li>
+        ))}
+      </ul>
       <div>
         <button
           type="button"
           className="ghost-btn"
           onClick={() => {
-            if (window.confirm("Bắt đầu ván mới? Danh sách người, tháng, quê đã ra và lịch sử quay sẽ bị xoá.")) onNewGame();
+            if (window.confirm("Bắt đầu ván mới? Danh sách người, tháng, quê đã ra, các ô đã ra ở vòng đầu và lịch sử quay sẽ bị xoá.")) onNewGame();
           }}
         >
           Bắt đầu ván mới
@@ -187,13 +206,18 @@ const QUALITY_OPTIONS = [
   { id: "auto", label: "Tự động" },
   { id: "high", label: "Đẹp nhất" },
   { id: "low", label: "Nhẹ (máy yếu)" },
+  { id: "min", label: "Siêu nhẹ (máy rất yếu)" },
 ];
+const QUALITY_NAMES = { high: "Đẹp nhất", low: "Nhẹ", min: "Siêu nhẹ" };
+const QUALITY_HINTS = {
+  high: "Đầy đủ hiệu ứng: bóng đổ, khử răng cưa, độ nét cao.",
+  low: "Cho laptop yếu hoặc máy chiếu: tắt bóng đổ, giảm độ nét cảnh 3D, ít tuyết và sao băng hơn.",
+  min: "Ít hiệu ứng nhất: không cảnh 3D (dùng hình vẽ tĩnh), không tuyết rơi, không sao băng; đèn và chữ đứng yên. Vòng quay và pháo giấy khi trúng vẫn giữ.",
+};
 const qualityHint = (setting, quality) =>
   setting === "auto"
-    ? `Đang dùng: ${quality === "low" ? "Nhẹ" : "Đẹp nhất"}. Máy chạy chậm sẽ tự chuyển sang Nhẹ.`
-    : setting === "high"
-      ? "Đầy đủ hiệu ứng: bóng đổ, khử răng cưa, độ nét cao."
-      : "Cho laptop yếu hoặc máy chiếu: tắt bóng đổ, giảm độ nét cảnh 3D, ít tuyết và sao băng hơn.";
+    ? `Đang dùng: ${QUALITY_NAMES[quality]}. Máy chạy chậm sẽ tự giảm hiệu ứng (Nhẹ, rồi Siêu nhẹ).`
+    : QUALITY_HINTS[setting];
 
 function SettingsForm({ tasks, lists, used, theme, onTheme, quality, qualitySetting, onQuality, onSave, onNewGame, onCancel }) {
   const [draft, setDraft] = useState(() => tasks.map((t) => ({ ...t })));

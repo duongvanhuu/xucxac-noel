@@ -6,13 +6,17 @@ import {
   availability,
   candidates,
   draw,
+  firstRoundLeft,
   formatPick,
   isExhausted,
+  markSeen,
   parseList,
   poolSummary,
   randomIndex,
   ruleLabel,
   sanitizeRule,
+  spinPool,
+  SEEN,
   validUsed,
 } from "./game.js";
 
@@ -176,4 +180,78 @@ test("parseList gộp tên trùng khác dạng mã hoá dấu (NFD/NFC) và kho�
 test("cleanList làm sạch danh sách trong config (khoảng trắng, trùng, kiểu sai)", () => {
   assert.deepEqual(cleanList(["Hà Nội ", "Hà Nội", "Bắc  Ninh", 5, null]), ["Hà Nội", "Bắc Ninh"]);
   assert.deepEqual(cleanList(undefined), []);
+});
+
+// một lượt quay như trong App: chọn ô trong spinPool, bốc theo luật của ô, ghi ô đã ra
+function spinOnce(used, tasks = TASKS, l = lists) {
+  const pool = spinPool(tasks, availability(tasks, l, used), used);
+  if (!pool.length) return null;
+  const i = pool[randomIndex(pool.length)];
+  const d = draw(tasks[i], l, used);
+  return { i, used: markSeen(d ? d.used : used, tasks[i].title) };
+}
+
+test("vòng đầu: 6 lượt đầu ra đủ cả 6 ô (thứ tự ngẫu nhiên), sau đó mới quay ngẫu nhiên hoàn toàn", () => {
+  for (let game = 0; game < 200; game++) {
+    let used = {};
+    const order = [];
+    for (let k = 0; k < 6; k++) {
+      const r = spinOnce(used);
+      order.push(r.i);
+      used = r.used;
+    }
+    assert.deepEqual([...order].sort(), [0, 1, 2, 3, 4, 5]);
+    assert.deepEqual(firstRoundLeft(TASKS, availability(TASKS, lists, used), used), []);
+    // vòng đầu xong: ô nào còn lượt cũng có thể trúng
+    assert.deepEqual(spinPool(TASKS, availability(TASKS, lists, used), used), [0, 1, 2, 3, 4, 5]);
+  }
+});
+
+test("vòng đầu vẫn tính vào luật của ô: mỗi ô có luật đã bốc 1 lượt", () => {
+  let used = {};
+  for (let k = 0; k < 6; k++) used = spinOnce(used).used;
+  assert.equal(used.chosen.length, 2); // ô 1 và ô 3 chung nhóm
+  assert.equal(used.month.length, 1);
+  assert.equal(used.santa.length, 1); // còn 5 / 6 lượt
+  assert.equal(used.hometown.length, 1);
+  assert.equal(used[SEEN].length, 6);
+});
+
+test("vòng đầu bỏ qua ô đã hết lượt (vòng quay không dừng ở ô hết lượt)", () => {
+  const tasks = [
+    { title: "Một", desc: "", rule: { pick: "hometown" } },
+    { title: "Hai", desc: "" },
+    { title: "Ba", desc: "" },
+  ];
+  const l = { players, hometowns: ["Huế"] };
+  let used = { hometown: ["Huế"] }; // quê duy nhất đã ra → ô "Một" hết lượt trước khi kịp ra ở vòng đầu
+  assert.deepEqual(spinPool(tasks, availability(tasks, l, used), used), [1, 2]);
+  for (let k = 0; k < 2; k++) used = spinOnce(used, tasks, l).used;
+  assert.deepEqual(firstRoundLeft(tasks, availability(tasks, l, used), used), []); // vòng đầu xong dù "Một" chưa ra
+});
+
+test("danh sách ô đã ra ở vòng đầu được giữ khi đọc lại từ bộ nhớ trình duyệt", () => {
+  assert.deepEqual(validUsed({ [SEEN]: ["Một", "Hai"], month: [7] }), { [SEEN]: ["Một", "Hai"], month: [7] });
+});
+
+test("vòng đầu: ô vừa đổi tên / thêm mới giữa ván được tính là chưa ra", () => {
+  let used = {};
+  for (let k = 0; k < 6; k++) used = spinOnce(used).used;
+  const tasks = [...TASKS, { title: "Hát một bài", desc: "" }];
+  assert.deepEqual(spinPool(tasks, availability(tasks, lists, used), used), [6]);
+});
+
+test("markSeen không sửa used cũ và không ghi trùng", () => {
+  const used = { month: [3] };
+  const next = markSeen(used, "Một");
+  assert.deepEqual(used, { month: [3] });
+  assert.deepEqual(next, { month: [3], [SEEN]: ["Một"] });
+  assert.equal(markSeen(next, "Một"), next);
+});
+
+test("bỏ lượt (trả used về như trước) thì ô vừa trúng lại thành chưa ra", () => {
+  const before = spinOnce({}).used;
+  const r = spinOnce(before);
+  assert.equal(firstRoundLeft(TASKS, availability(TASKS, lists, before), before).includes(r.i), true);
+  assert.equal(firstRoundLeft(TASKS, availability(TASKS, lists, r.used), r.used).includes(r.i), false);
 });

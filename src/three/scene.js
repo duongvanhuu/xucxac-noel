@@ -25,8 +25,10 @@ function disposeGroup(group) {
 /*
  * quality: "high" = đầy đủ (bóng đổ, khử răng cưa, độ nét gấp đôi màn Retina, vẽ đủ khung hình lúc có chuyển động);
  *          "low"  = cho laptop yếu: không bóng đổ, không khử răng cưa, độ nét 1x, luôn ~30 hình/giây.
+ * intro:   false = bỏ màn mở đầu (cây mọc lên, dây thông thả xuống) — dùng khi dựng lại cảnh lúc đổi chất lượng.
+ * onReady: gọi một lần khi khung hình đầu tiên đã vẽ xong.
  */
-export function createScene(canvas, { hideMainTree = false, quality = "high" } = {}) {
+export function createScene(canvas, { hideMainTree = false, quality = "high", intro = true, onReady } = {}) {
   const low = quality === "low";
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !low, powerPreference: "high-performance" });
   const dpr = low ? 1 : Math.min(window.devicePixelRatio || 1, 2);
@@ -203,6 +205,7 @@ export function createScene(canvas, { hideMainTree = false, quality = "high" } =
     [trees.giant, 0.05], [trees.l2, 0.15], [trees.r2, 0.25], [trees.main, 0.35], [trees.r1, 0.45], [bigSnowman, 0.75], [snowman, 0.85], [treeGifts, 0.95], [gifts, 1],
   ];
   const INTRO_END = 3.2;
+  const skipIntro = intro ? 0 : 60; // giây: coi như màn mở đầu (kể cả đèn bật lần lượt) đã chạy xong từ trước
   const sleighActive = (el) => {
     const cyc = el - FLY.start;
     return cyc >= 0 && (cyc % FLY.period) < FLY.duration + 2;
@@ -211,7 +214,7 @@ export function createScene(canvas, { hideMainTree = false, quality = "high" } =
   function frame(now) {
     raf = requestAnimationFrame(frame);
     if (!start) start = now;
-    const el = reduceMotion ? 99 : (now - start) / 1000; // giây kể từ lúc cảnh hiện ra
+    const el = reduceMotion ? 99 : (now - start) / 1000 + skipIntro; // giây kể từ lúc cảnh hiện ra
     const speed = spinState.speed;
     // lúc mở đầu, lúc đang quay và lúc xe tuần lộc bay thì vẽ đủ khung hình; còn lại ~30 hình/giây
     const busy = !low && (el < INTRO_END || speed > 0.01 || dropsBusy || (!reduceMotion && sleighActive(el)));
@@ -298,6 +301,11 @@ export function createScene(canvas, { hideMainTree = false, quality = "high" } =
       dropsBusy = drops.update(dt);
     }
     renderer.render(scene, camera);
+    if (onReady) {
+      const done = onReady;
+      onReady = null;
+      done();
+    }
   }
 
   let resizeTimer;

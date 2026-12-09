@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import config, { MAX_TASKS, MIN_TASKS, THEMES } from "./config.js";
 import { HOLLY } from "./lib/art.js";
-import { activeRule, availability, cleanList, draw, sanitizeRule, validUsed } from "./lib/game.js";
+import { activeRule, availability, cleanList, draw, markSeen, sanitizeRule, spinPool, validUsed } from "./lib/game.js";
 import { reduceMotion, useStoredState } from "./lib/hooks.js";
-import { autoQuality, rememberLow, validQuality, watchFrames } from "./lib/quality.js";
+import { autoQuality, lighter, rememberAuto, validQuality, watchFrames } from "./lib/quality.js";
 import { playChime, setMuted as setSoundMuted, warmUpAudio } from "./lib/sound.js";
 import { HistoryDialog, ResultDialog, SettingsDialog } from "./components/Dialogs.jsx";
 import { Garland, Ground } from "./components/Scenery.jsx";
@@ -109,23 +109,26 @@ export default function App() {
   const [tasks, setTasks] = useStoredState("xxnoel.tasks.v2", defaultTasks, validTasks);
   const [storedPlayers, setStoredPlayers] = useStoredState("xxnoel.players.v1", null, validList);
   const [storedTowns, setStoredTowns] = useStoredState("xxnoel.hometowns.v1", null, validList);
-  const [used, setUsed] = useStoredState("xxnoel.game.v1", {}, validUsed); // những gì đã ra, theo nhóm
+  const [used, setUsed] = useStoredState("xxnoel.game.v1", {}, validUsed); // những gì đã ra, theo nhóm + ô đã ra ở vòng đầu
   const [history, setHistory] = useStoredState("xxnoel.history.v1", [], validHistory);
   const [muted, setMuted] = useStoredState("xxnoel.muted", false, (v) => (typeof v === "boolean" ? v : undefined));
   // khoá .v2: mọi máy (kể cả máy từng chọn giao diện khác) mở lại đều vào Đêm tuyết mặc định
   const [theme, setTheme] = useStoredState("xxnoel.theme.v2", validTheme(config.theme) || "night", validTheme);
-  // chất lượng đồ hoạ: người dùng chọn "auto" | "high" | "low"; "auto" tự hạ xuống "low" nếu máy chạy chậm
+  // chất lượng đồ hoạ: người dùng chọn "auto" | "high" | "low" | "min"; "auto" tự hạ dần nếu máy chạy chậm
   const [qualitySetting, setQualitySetting] = useStoredState("xxnoel.quality", "auto", validQuality);
   const [autoQ, setAutoQ] = useState(autoQuality);
   const quality = qualitySetting === "auto" ? autoQ : qualitySetting;
-  const lite = quality === "low";
+  const lite = quality !== "high";
+  const minimal = quality === "min"; // Siêu nhẹ: không cảnh 3D, không tuyết rơi, không sao băng
   const [result, setResult] = useState(null); // { index, pick: { type, value } | null, from: { x, y } }
   // từ lúc vòng quay dừng tới lúc thẻ kết quả mở: khung bên phải chưa hiện kết quả mới (tránh lộ trước)
   const [revealing, setRevealing] = useState(false);
+  const [spinning, setSpinning] = useState(false); // từ lúc bấm QUAY tới lúc vòng quay dừng
   const [announce, setAnnounce] = useState("");
   const [dialog, setDialog] = useState(null); // "settings" | "history" | null
   const [use3D, setUse3D] = useState(true); // tắt nếu trình duyệt không chạy được WebGL
   const disable3D = useCallback(() => setUse3D(false), []);
+  const show3D = use3D && !minimal; // không có cảnh 3D thì dùng bản trang trí vẽ tĩnh (SVG)
   const wheel = useRef(null);
   const snow = useRef(null);
 
@@ -148,14 +151,25 @@ export default function App() {
     document.documentElement.dataset.quality = quality;
   }, [quality]);
 
-  // chế độ tự động: đo khung hình sau màn mở đầu, máy chậm thì chuyển sang đồ hoạ nhẹ và nhớ cho lần sau
+  // chế độ tự động: đo khung hình sau màn mở đầu, máy chậm thì hạ một bậc (Đẹp nhất → Nhẹ → Siêu nhẹ) và nhớ
+  // cho lần sau. Hạ xong thì đo lại: ở bậc Nhẹ mà vẫn chậm thì xuống Siêu nhẹ.
+  // Bậc mới chỉ áp dụng lúc rảnh: đổi chất lượng là dựng lại cảnh, làm giữa lượt quay / lúc thẻ kết quả đang mở
+  // thì cả phòng thấy cảnh nền đổi khác ngay giữa chừng (trước đây trông như trang bị tải lại).
+  const [nextAutoQ, setNextAutoQ] = useState(null);
   useEffect(() => {
-    if (qualitySetting !== "auto" || autoQ === "low") return undefined;
+    if (qualitySetting !== "auto" || autoQ === "min" || nextAutoQ) return undefined;
     return watchFrames(() => {
-      rememberLow();
-      setAutoQ("low");
+      const next = lighter(autoQ);
+      rememberAuto(next);
+      setNextAutoQ(next);
     });
-  }, [qualitySetting, autoQ]);
+  }, [qualitySetting, autoQ, nextAutoQ]);
+  const idle = !spinning && !revealing && !result && !dialog;
+  useEffect(() => {
+    if (!nextAutoQ || !idle) return;
+    setAutoQ(nextAutoQ);
+    setNextAutoQ(null);
+  }, [nextAutoQ, idle]);
 
   // chuẩn bị âm thanh sau màn mở đầu, lúc trang đang rảnh (tránh khựng ở lần quay đầu tiên)
   useEffect(() => {
@@ -169,6 +183,8 @@ export default function App() {
     [storedPlayers, storedTowns]
   );
   const available = useMemo(() => availability(tasks, lists, used), [tasks, lists, used]);
+  // vòng đầu: mọi ô ra đủ 1 lượt rồi mới quay ngẫu nhiên hoàn toàn
+  const pool = useMemo(() => spinPool(tasks, available, used), [tasks, available, used]);
   const anyLeft = available.some(Boolean);
   const canSpin = !result && !revealing && !dialog && anyLeft;
 
@@ -178,13 +194,14 @@ export default function App() {
       // bốc ngay khi vòng quay dừng và lưu lại, để lỡ tải lại trang cũng không mất kết quả
       const d = draw(task, lists, used);
       const pick = d ? { type: activeRule(task, lists).pick, value: d.display } : null;
-      if (d) setUsed(d.used);
+      setUsed(markSeen(d ? d.used : used, task.title)); // ô này đã ra ở vòng đầu (lượt vẫn tính vào luật của ô)
       const t = Date.now();
       setHistory((h) => [{ n: index + 1, title: task.title, ...(d ? { pick: d.display } : {}), t }, ...h].slice(0, HISTORY_MAX));
-      // đủ để bỏ lượt nếu quay nhầm: trả lại danh sách "đã ra" như trước lượt này và xoá dòng lịch sử
+      // đủ để bỏ lượt nếu quay nhầm: trả lại danh sách "đã ra" (cả ô đã ra ở vòng đầu) như trước lượt này và xoá dòng lịch sử
       const undo = { used, t };
       setAnnounce(`Dừng ở ô số ${index + 1}: ${task.title}.${d ? ` Kết quả: ${d.display}.` : ""} ${task.desc}`);
       setRevealing(true);
+      setSpinning(false);
       snow.current?.celebrate(geo);
       playChime();
       // giữ một nhịp cho cả phòng nhìn ô trúng sáng lên rồi mới mở thẻ; thẻ bay ra từ chỗ kim chỉ
@@ -236,11 +253,12 @@ export default function App() {
         <symbol id="holly" viewBox="-50 -34 100 52" dangerouslySetInnerHTML={{ __html: HOLLY }} />
       </svg>
 
-      <Sky sleigh={!use3D} lite={lite} theme={theme} />
-      <SnowCanvas ref={snow} lite={lite} />
-      {use3D ? (
-        // key: đổi chất lượng thì dựng lại cảnh trên canvas mới (khử răng cưa chỉ đặt được lúc tạo WebGL)
-        <Scene3D key={quality} onFail={disable3D} quality={quality} />
+      {/* xe tuần lộc SVG chỉ bay khi không có cảnh 3D (cảnh 3D có xe riêng); Siêu nhẹ thì không bay */}
+      <Sky sleigh={!use3D && !minimal} lite={lite} minimal={minimal} theme={theme} />
+      <SnowCanvas ref={snow} lite={lite} minimal={minimal} />
+      {show3D ? (
+        // đổi chất lượng: Scene3D tự dựng cảnh mới chồng lên cảnh cũ rồi mới gỡ cảnh cũ (không chớp)
+        <Scene3D onFail={disable3D} quality={quality} />
       ) : (
         <>
           <Ground />
@@ -303,9 +321,11 @@ export default function App() {
               ref={wheel}
               tasks={tasks}
               available={available}
+              pool={pool}
               canSpin={canSpin}
+              onSpinStart={() => setSpinning(true)}
               onResult={handleResult}
-              showWreath={!use3D}
+              showWreath={!show3D}
             />
             {!anyLeft && (
               <p className="game-over">Các ô đều đã hết lượt. Mở ⚙ Cài đặt → “Bắt đầu ván mới” để chơi tiếp.</p>

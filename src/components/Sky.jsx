@@ -152,7 +152,7 @@ function Sleigh() {
 }
 
 // Đêm tuyết: thứ tự lớp — trời → trăng → sao sáng → sao băng → xe tuần lộc → núi (núi che sao băng rơi thấp)
-function NightLayers({ sleigh, lite }) {
+function NightLayers({ sleigh, lite, minimal }) {
   const skyRef = useRef(null);
   const landRef = useRef(null);
   const night = useNightSky(lite, skyRef, landRef);
@@ -161,14 +161,14 @@ function NightLayers({ sleigh, lite }) {
       <canvas className="nightsky" ref={skyRef} />
       <Moon crescent />
       <Twinkle night={night} lite={lite} />
-      <ShootingStars lite={lite} />
+      {!minimal && <ShootingStars lite={lite} />}
       {sleigh && <Sleigh />}
       <canvas className="nightland" ref={landRef} />
     </>
   );
 }
 
-function ClassicLayers({ sleigh, lite }) {
+function ClassicLayers({ sleigh, lite, minimal }) {
   return (
     <>
       <Starfield lite={lite} />
@@ -180,16 +180,18 @@ function ClassicLayers({ sleigh, lite }) {
           style={{ left: `${s.x}%`, top: `${s.y}%`, width: s.s, animationDelay: `${s.d}s`, animationDuration: `${s.t}s` }}
         />
       ))}
-      <ShootingStars lite={lite} />
+      {!minimal && <ShootingStars lite={lite} />}
       {sleigh && <Sleigh />}
     </>
   );
 }
 
-export default function Sky({ sleigh = true, lite = false, theme = "night" }) {
+// minimal (đồ hoạ Siêu nhẹ): không sao băng; trời vẽ một lần rồi đứng yên
+export default function Sky({ sleigh = true, lite = false, minimal = false, theme = "night" }) {
+  const layers = { sleigh, lite, minimal };
   return (
     <div className="sky" aria-hidden="true">
-      {theme === "night" ? <NightLayers sleigh={sleigh} lite={lite} /> : <ClassicLayers sleigh={sleigh} lite={lite} />}
+      {theme === "night" ? <NightLayers {...layers} /> : <ClassicLayers {...layers} />}
     </div>
   );
 }

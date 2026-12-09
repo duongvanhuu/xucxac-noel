@@ -171,8 +171,11 @@ const RIM_LIGHTS = Array.from({ length: 18 }, (_, i) => {
 /*
  * Vòng quay. Kim chỉ nằm bên phải (góc 0), ô i có tâm ở góc i * (360 / n).
  * ref.spin() để quay; onResult(index) gọi khi dừng.
+ * pool: các ô được phép trúng ở lượt tới (vòng đầu chỉ gồm các ô chưa ra — xem spinPool trong lib/game.js);
+ * không truyền thì chọn trong mọi ô còn lượt.
+ * onSpinStart() gọi lúc bắt đầu quay.
  */
-const Wheel = forwardRef(function Wheel({ tasks, available, canSpin, onResult, showWreath = true }, ref) {
+const Wheel = forwardRef(function Wheel({ tasks, available, pool, canSpin, onSpinStart, onResult, showWreath = true }, ref) {
   const rotEl = useRef(null);
   const pointerEl = useRef(null);
   const wheelEl = useRef(null);
@@ -186,8 +189,8 @@ const Wheel = forwardRef(function Wheel({ tasks, available, canSpin, onResult, s
   const [restRot, setRestRot] = useState(0); // góc lúc đứng yên, để lật chữ ở nửa trái cho đọc xuôi
   const flipTimer = useRef(0);
   useEffect(() => () => clearTimeout(flipTimer.current), []);
-  const latest = useRef({ tasks, available, canSpin, onResult });
-  latest.current = { tasks, available, canSpin, onResult };
+  const latest = useRef({ tasks, available, pool, canSpin, onSpinStart, onResult });
+  latest.current = { tasks, available, pool, canSpin, onSpinStart, onResult };
 
   const setRotation = (deg) => {
     rot.current = deg;
@@ -195,12 +198,13 @@ const Wheel = forwardRef(function Wheel({ tasks, available, canSpin, onResult, s
   };
 
   const spin = useCallback(() => {
-    const { tasks: list, available: avail, canSpin: allowed } = latest.current;
-    // chỉ chọn trong các ô còn lượt (ô hết lượt không bao giờ trúng)
-    const open = list.map((_, i) => i).filter((i) => avail?.[i] !== false);
+    const { tasks: list, available: avail, pool, canSpin: allowed } = latest.current;
+    // chỉ chọn trong các ô còn lượt (ô hết lượt không bao giờ trúng); vòng đầu: chỉ trong các ô chưa ra
+    const open = (pool ?? list.map((_, i) => i)).filter((i) => i < list.length && avail?.[i] !== false);
     if (busy.current || !allowed || !open.length) return;
     busy.current = true;
     setSpinning(true);
+    latest.current.onSpinStart?.();
     setWin(null);
     clearTimeout(flipTimer.current);
 

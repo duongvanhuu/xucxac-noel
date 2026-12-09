@@ -11,6 +11,9 @@
  *         Bỏ trống = nhóm riêng theo pick.
  *   max:  số lượt tối đa của nhóm. Hết lượt → ô bị làm mờ "Hết lượt", vòng quay không dừng ở đó nữa.
  * Ô không có rule: chỉ hiện mô tả.
+ *
+ * Vòng đầu (áp dụng cho mọi ô): mỗi ô ra đủ 1 lượt trước, thứ tự ngẫu nhiên, rồi vòng quay mới dừng ngẫu nhiên
+ * hoàn toàn. Ví dụ 6 ô → 6 lượt đầu ra đủ 6 ô. Lượt ở vòng đầu vẫn bốc và trừ lượt theo rule của ô như bình thường.
  */
 const config = {
   merry: "Merry Christmas 2026",

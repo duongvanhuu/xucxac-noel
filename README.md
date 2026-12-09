@@ -17,8 +17,11 @@ npm run preview    # xem thử bản build
 - **Áp dụng cho mọi người:** sửa `src/config.js` (tiêu đề, danh sách ô 2–12 mục, giao diện mặc định) rồi deploy lại.
 - **Sửa nhanh tại chỗ:** bấm ⚙ góc trên phải → sửa ô, thêm/xoá ô, đổi giao diện → Lưu.
   Chỉ lưu trên trình duyệt của máy đang mở (localStorage).
-- **Máy yếu bị giật:** ⚙ → **Đồ hoạ** → **Nhẹ (máy yếu)**. Mặc định là **Tự động**: máy chạy chậm sẽ tự chuyển
-  sang Nhẹ (tắt bóng đổ, giảm độ nét cảnh 3D, ít tuyết hơn) và nhớ cho lần mở sau.
+- **Máy yếu bị giật:** ⚙ → **Đồ hoạ** → **Nhẹ (máy yếu)** (tắt bóng đổ, giảm độ nét cảnh 3D, ít tuyết hơn).
+  Vẫn giật thì chọn **Siêu nhẹ (máy rất yếu)**: không cảnh 3D (dùng hình vẽ tĩnh), không tuyết rơi, không sao băng,
+  đèn và chữ đứng yên; vòng quay, ô trúng loé sáng và pháo giấy vẫn giữ. Mặc định là **Tự động**: máy chạy chậm sẽ tự
+  hạ xuống Nhẹ, vẫn chậm thì xuống Siêu nhẹ, và nhớ cho lần mở sau. Việc hạ chỉ diễn ra giữa các lượt (không bao giờ
+  lúc đang quay hay lúc thẻ kết quả đang mở), cảnh mới hiện dần chồng lên cảnh cũ nên không chớp.
 - **Cây thông ảnh thật:** bỏ một file PNG nền trong suốt vào `public/assets/`,
   rồi điền `treeImage: "/assets/ten-file.png"` trong `src/config.js`.
 
@@ -35,12 +38,16 @@ Mỗi ô có thể có `rule` trong `src/config.js` (chỉ sửa ở file này):
 | 5. Truyền quà sang phải | — | chỉ hiện luật |
 | 6. Đổi quà cùng quê | bốc 1 quê trong `hometowns` | quê đã ra thì không lặp lại |
 
+- **Vòng đầu:** mỗi ô ra đủ 1 lượt trước (thứ tự ngẫu nhiên), rồi vòng quay mới dừng ngẫu nhiên hoàn toàn — 6 ô thì
+  6 lượt đầu ra đủ 6 ô. Lượt ở vòng đầu vẫn bốc người / tháng / quê và trừ lượt như mọi lượt khác.
+  Ô đã hết lượt trước khi kịp ra thì bỏ qua. Ô thêm mới hoặc đổi tên giữa ván được tính là chưa ra.
 - Ô hết lượt bị làm mờ, đóng dấu “HẾT LƯỢT”, và vòng quay không dừng ở đó nữa.
 - Danh sách 50 người (`players`) và danh sách quê (`hometowns`) nằm trong `src/config.js`; cũng sửa được trong ⚙ (mỗi dòng một tên).
-- ⚙ → **Tình hình ván** cho biết ai / tháng nào / quê nào đã ra; **Bắt đầu ván mới** xoá những thứ đó cùng lịch sử quay.
+- ⚙ → **Tình hình ván** cho biết vòng đầu còn ô nào chưa ra, ai / tháng nào / quê nào đã ra; **Bắt đầu ván mới** xoá
+  những thứ đó cùng lịch sử quay.
 - Kết quả bốc được lưu trên trình duyệt ngay khi vòng quay dừng, tải lại trang không mất.
 - Quay nhầm: trên thẻ kết quả bấm **Quay nhầm? Bỏ lượt này** (bấm 2 lần để chắc chắn) → lượt đó bị xoá khỏi lịch sử,
-  người / tháng / quê vừa bốc được trả lại danh sách.
+  người / tháng / quê vừa bốc được trả lại danh sách, ô vừa trúng lại tính là chưa ra ở vòng đầu.
 - Chạy kiểm tra logic luật: `npm test`.
 
 ## Phím tắt
