@@ -82,37 +82,64 @@ const config = {
     "Nguyễn Gia Linh",
   ],
 
-  // các quê cho ô "Đổi quà cùng quê" (danh sách tạm, sẽ bổ sung)
-  hometowns: ["Bắc Ninh", "Hà Nội", "Hưng Yên", "Nghệ An", "Lào Cai"],
+  // các quê cho ô "Mở quà cùng quê" — mỗi quê một dòng, không lặp (cũng sửa được trong ⚙).
+  // Không có Hà Nội: quá nhiều người (11) cùng mở quà một lúc.
+  hometowns: [
+    "Bắc Ninh",
+    "Hải Dương",
+    "Nghệ An",
+    "Lào Cai",
+    "Thái Bình",
+    "Phú Thọ",
+    "Nam Định",
+    "Thanh Hóa",
+    "Quảng Ninh",
+  ],
 
+  // 5 ô bốc người (ô 2–6) dùng chung một danh sách: ai đã được gọi tên ở 1 ô thì không bị gọi lại ở cả 5 ô
+  // (người đã out cũng không bị gọi nữa). Vòng quay chỉ hiện 1 người, người đó chọn ai / out hay không thì tự xử lý.
   tasks: [
     {
-      title: "Chỉ định người mở quà",
-      desc: "Người được gọi tên sẽ mở món quà của mình trước cả phòng.",
-      rule: { pick: "person", pool: "chosen" }, // chung nhóm với ô 3: ai đã ra ở 1 trong 2 ô thì không lặp lại
+      title: "Truyền quà",
+      desc: "Mọi người cùng truyền món quà đang cầm cho người bên cạnh.",
     },
     {
-      title: "Đổi quà cùng tháng sinh",
+      title: "Chọn quà yêu thích",
+      desc: "Người được gọi tên chọn món quà mình thích nhất, giữ luôn món đó và out.",
+      rule: { pick: "person" },
+    },
+    {
+      title: "Đổi quà lớn nhất",
+      desc: "Người được gọi tên đổi quà của mình lấy phần quà lớn nhất.",
+      rule: { pick: "person" },
+    },
+    {
+      title: "Đổi quà bé nhất",
+      desc: "Người được gọi tên đổi quà của mình lấy phần quà bé nhất.",
+      rule: { pick: "person" },
+    },
+    {
+      title: "Chọn 2 người đổi quà",
+      desc: "Người được gọi tên chọn 2 người đổi quà cho nhau.",
+      rule: { pick: "person" },
+    },
+    {
+      title: "Chỉ định người mở quà",
+      desc: "Người được gọi tên chỉ định một người mở quà (có thể cho người đó out).",
+      rule: { pick: "person" },
+    },
+    {
+      title: "Đổi quà tháng sinh",
       desc: "Ai sinh vào tháng này thì đổi quà cho nhau.",
       rule: { pick: "month" },
     },
     {
-      title: "Chọn quà mình thích",
-      desc: "Người được gọi tên được chọn một món quà mình thích và giữ lại.",
-      rule: { pick: "person", pool: "chosen" },
+      title: "Ông già Noel đổi quà",
+      desc: "Cả phòng nhắm mắt lại. Ông già Noel đi đổi quà của mọi người — mở mắt ra mới biết mình đang cầm quà nào!",
     },
     {
-      title: "Quà từ ông già Noel",
-      desc: "Người được gọi tên nhận một phần quà từ ông già Noel.",
-      rule: { pick: "person", pool: "santa", max: 6 }, // tối đa 6 lượt, ai nhận rồi thì không lặp lại ở ô này
-    },
-    {
-      title: "Truyền quà sang phải",
-      desc: "Mọi người truyền món quà đang cầm cho người bên phải.",
-    },
-    {
-      title: "Đổi quà cùng quê",
-      desc: "Ai có quê ở đây thì đổi quà cho nhau.",
+      title: "Mở quà cùng quê",
+      desc: "Ai có quê ở đây thì mở món quà mình đang cầm.",
       rule: { pick: "hometown" },
     },
   ],

@@ -31,15 +31,20 @@ Mỗi ô có thể có `rule` trong `src/config.js` (chỉ sửa ở file này):
 
 | Ô | Khi trúng | Luật |
 | --- | --- | --- |
-| 1. Chỉ định người mở quà | bốc 1 người | chung nhóm `chosen` với ô 3: ai đã ra ở 1 trong 2 ô thì không lặp lại |
-| 2. Đổi quà cùng tháng sinh | bốc 1 tháng 1–12 | tháng đã ra thì không lặp lại |
-| 3. Chọn quà mình thích | bốc 1 người | nhóm `chosen` |
-| 4. Quà từ ông già Noel | bốc 1 người | nhóm `santa`, tối đa 6 lượt |
-| 5. Truyền quà sang phải | — | chỉ hiện luật |
-| 6. Đổi quà cùng quê | bốc 1 quê trong `hometowns` | quê đã ra thì không lặp lại |
+| 1. Truyền quà | — | chỉ hiện luật |
+| 2. Chọn quà yêu thích | bốc 1 người | dùng chung danh sách với ô 3–6 |
+| 3. Đổi quà lớn nhất | bốc 1 người | như trên |
+| 4. Đổi quà bé nhất | bốc 1 người | như trên |
+| 5. Chọn 2 người đổi quà | bốc 1 người | như trên |
+| 6. Chỉ định người mở quà | bốc 1 người | như trên |
+| 7. Đổi quà tháng sinh | bốc 1 tháng 1–12 | tháng đã ra thì không lặp lại |
+| 8. Ông già Noel đổi quà | — | chỉ hiện luật |
+| 9. Mở quà cùng quê | bốc 1 quê trong `hometowns` | quê đã ra thì không lặp lại |
 
-- **Vòng đầu:** mỗi ô ra đủ 1 lượt trước (thứ tự ngẫu nhiên), rồi vòng quay mới dừng ngẫu nhiên hoàn toàn — 6 ô thì
-  6 lượt đầu ra đủ 6 ô. Lượt ở vòng đầu vẫn bốc người / tháng / quê và trừ lượt như mọi lượt khác.
+- **Ô 2–6:** vòng quay chỉ gọi tên 1 người; người đó chọn ai, có out hay không thì mọi người tự xử lý.
+  5 ô dùng chung một danh sách nên cả ván không ai bị gọi tên 2 lần (người đã out cũng không bị gọi lại).
+- **Vòng đầu:** mỗi ô ra đủ 1 lượt trước (thứ tự ngẫu nhiên), rồi vòng quay mới dừng ngẫu nhiên hoàn toàn — 9 ô thì
+  9 lượt đầu ra đủ 9 ô. Lượt ở vòng đầu vẫn bốc người / tháng / quê và trừ lượt như mọi lượt khác.
   Ô đã hết lượt trước khi kịp ra thì bỏ qua. Ô thêm mới hoặc đổi tên giữa ván được tính là chưa ra.
 - Ô hết lượt bị làm mờ, đóng dấu “HẾT LƯỢT”, và vòng quay không dừng ở đó nữa.
 - Danh sách 50 người (`players`) và danh sách quê (`hometowns`) nằm trong `src/config.js`; cũng sửa được trong ⚙ (mỗi dòng một tên).
@@ -94,7 +99,7 @@ src/components/Scenery.jsx  ← bản trang trí SVG dự phòng
 src/components/SnowCanvas.jsx ← tuyết rơi nhiều tầng xa gần (hạt mềm, tinh thể, bokeh, gió giật), pháo giấy hai mặt bắn từ hai bên vòng quay
 src/components/ResultsPanel.jsx ← khung "Kết quả đã quay" bên phải
 src/components/Dialogs.jsx  ← thẻ kết quả, lịch sử, cài đặt
-src/lib/wheel.js            ← hình học vòng quay: lật chữ ở nửa trái cho đọc xuôi (có kiểm tra trong npm test)
+src/lib/wheel.js            ← hình học vòng quay: lật chữ ở nửa trái cho đọc xuôi, chọn 1 hay 2 dòng cho tên ô (có kiểm tra trong npm test)
 src/lib/nightsky.js         ← vẽ trời sao, Ngân Hà, mặt trăng (tròn / lưỡi liềm) trên canvas (chỉ vẽ một lần, không tốn gì mỗi khung hình)
 src/lib/galaxy.js           ← trời Đêm tuyết như ảnh chụp: Ngân Hà lõi vàng, bụi tối, tinh vân, chòm Orion, núi tuyết xa (tính trong galaxy.worker.js, có kiểm tra trong npm test)
 src/lib/skyjob.js           ← điều phối worker vẽ trời: bỏ việc cũ khi cửa sổ đổi cỡ, tự vẽ trên luồng chính nếu worker hỏng (có kiểm tra trong npm test)

@@ -19,6 +19,7 @@ import {
   SEEN,
   validUsed,
 } from "./game.js";
+import config from "../config.js";
 
 const players = Array.from({ length: 50 }, (_, i) => `Người ${i + 1}`);
 const lists = { players, hometowns: ["Bắc Ninh", "Hà Nội", "Hưng Yên", "Nghệ An", "Lào Cai"] };
@@ -254,4 +255,28 @@ test("bỏ lượt (trả used về như trước) thì ô vừa trúng lại th
   const r = spinOnce(before);
   assert.equal(firstRoundLeft(TASKS, availability(TASKS, lists, before), before).includes(r.i), true);
   assert.equal(firstRoundLeft(TASKS, availability(TASKS, lists, r.used), r.used).includes(r.i), false);
+});
+
+test("bộ ô trong config: 5 ô bốc 1 người dùng chung danh sách, cả ván không ai bị gọi tên 2 lần", () => {
+  const tasks = config.tasks;
+  const l = { players: cleanList(config.players), hometowns: cleanList(config.hometowns) };
+  const personCells = tasks.map((t, i) => (t.rule?.pick === "person" ? i : -1)).filter((i) => i >= 0);
+  assert.equal(personCells.length, 5);
+  assert.equal(ruleLabel(tasks, personCells[0]), `Bốc 1 người · chung lượt với ô ${personCells.slice(1).map((i) => i + 1).join(", ")}`);
+  let used = {};
+  const called = [];
+  for (let k = 0; k < l.players.length; k++) {
+    const d = draw(tasks[personCells[k % 5]], l, used);
+    called.push(d.value);
+    used = d.used;
+  }
+  assert.equal(new Set(called).size, l.players.length);
+  for (const i of personCells) assert.equal(isExhausted(tasks[i], l, used), true);
+});
+
+test("danh sách quê trong config: 9 quê, không trùng, không có Hà Nội", () => {
+  const towns = cleanList(config.hometowns);
+  assert.equal(towns.length, 9);
+  assert.ok(!towns.includes("Hà Nội"));
+  assert.equal(towns.length, config.hometowns.length);
 });

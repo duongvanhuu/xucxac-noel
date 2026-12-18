@@ -105,12 +105,17 @@ const Holly = ({ flip }) => (
   </svg>
 );
 
+// khoá cũ không còn dùng. Đổi sang bộ 9 ô (12/2026): ô, quê, ván chơi và lịch sử theo bộ ô cũ bỏ hết.
+const OLD_KEYS = ["xxnoel.theme", "xxnoel.tasks.v2", "xxnoel.hometowns.v1", "xxnoel.game.v1", "xxnoel.history.v1"];
+
 export default function App() {
-  const [tasks, setTasks] = useStoredState("xxnoel.tasks.v2", defaultTasks, validTasks);
+  // khoá mới (.v3 / .v2): máy từng mở bản cũ cũng nhận bộ ô mới, danh sách quê mới và vào ván sạch
+  // (không mang theo người / tháng / quê đã ra lúc chạy thử với bộ ô cũ)
+  const [tasks, setTasks] = useStoredState("xxnoel.tasks.v3", defaultTasks, validTasks);
   const [storedPlayers, setStoredPlayers] = useStoredState("xxnoel.players.v1", null, validList);
-  const [storedTowns, setStoredTowns] = useStoredState("xxnoel.hometowns.v1", null, validList);
-  const [used, setUsed] = useStoredState("xxnoel.game.v1", {}, validUsed); // những gì đã ra, theo nhóm + ô đã ra ở vòng đầu
-  const [history, setHistory] = useStoredState("xxnoel.history.v1", [], validHistory);
+  const [storedTowns, setStoredTowns] = useStoredState("xxnoel.hometowns.v2", null, validList);
+  const [used, setUsed] = useStoredState("xxnoel.game.v2", {}, validUsed); // những gì đã ra, theo nhóm + ô đã ra ở vòng đầu
+  const [history, setHistory] = useStoredState("xxnoel.history.v2", [], validHistory);
   const [muted, setMuted] = useStoredState("xxnoel.muted", false, (v) => (typeof v === "boolean" ? v : undefined));
   // khoá .v2: mọi máy (kể cả máy từng chọn giao diện khác) mở lại đều vào Đêm tuyết mặc định
   const [theme, setTheme] = useStoredState("xxnoel.theme.v2", validTheme(config.theme) || "night", validTheme);
@@ -138,10 +143,10 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  // khoá giao diện cũ (trước .v2) không còn dùng: dọn khỏi bộ nhớ trình duyệt
+  // khoá cũ không còn dùng: dọn khỏi bộ nhớ trình duyệt
   useEffect(() => {
     try {
-      localStorage.removeItem("xxnoel.theme");
+      OLD_KEYS.forEach((k) => localStorage.removeItem(k));
     } catch {
       /* trình duyệt chặn bộ nhớ: bỏ qua */
     }

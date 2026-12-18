@@ -3,7 +3,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import { POINTER } from "../lib/art.js";
 import { randomIndex } from "../lib/game.js";
 import { reduceMotion } from "../lib/hooks.js";
-import { flipKeyFor, mod } from "../lib/wheel.js";
+import { flipKeyFor, labelLayout, mod } from "../lib/wheel.js";
 import { playSleighBells, playTick } from "../lib/sound.js";
 import { Wreath } from "./Scenery.jsx";
 
@@ -29,20 +29,6 @@ const wedgePath = (index, n, r = R_FACE) => {
   return `M0 0L${polar(index * step - step / 2, r)}A${r} ${r} 0 ${step > 180 ? 1 : 0} 1 ${polar(index * step + step / 2, r)}Z`;
 };
 
-function splitTitle(title, allowTwo) {
-  const text = title.trim();
-  const words = text.split(/\s+/);
-  if (!allowTwo || words.length < 2 || text.length <= 9) return [text];
-  let best = null;
-  for (let k = 1; k < words.length; k++) {
-    const a = words.slice(0, k).join(" ");
-    const b = words.slice(k).join(" ");
-    const score = Math.max(a.length, b.length);
-    if (!best || score < best.score) best = { score, lines: [a, b] };
-  }
-  return best.lines;
-}
-
 // available[i] === false → ô đã hết lượt: phủ tối + con dấu "HẾT LƯỢT"
 function Slices({ tasks, available, rot }) {
   const outKey = tasks.map((_, i) => (available?.[i] === false ? 1 : 0)).join("");
@@ -59,12 +45,7 @@ function Slices({ tasks, available, rot }) {
 
     return tasks.map((task, i) => {
       const c = SLICE[colorIndex(i, n)];
-      const lines = splitTitle(task.title, n <= 8);
-      const longest = Math.max(...lines.map((l) => l.length), 1);
-      const fs = Math.max(
-        4.2,
-        Math.min(11, avail / (longest * 0.55), (halfWidth * 2 * 0.92) / (lines.length * 1.15))
-      );
+      const { lines, fs } = labelLayout(task.title, avail, halfWidth);
       const cx = (inner + outer) / 2;
       const out = outKey[i] === "1";
       const flip = flipKey[i] === "1";

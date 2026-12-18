@@ -368,7 +368,7 @@ function SettingsForm({ tasks, lists, used, theme, onTheme, quality, qualitySett
           id="townsList"
           className="s-list"
           rows={4}
-          placeholder="Mỗi dòng một quê. Để trống thì ô đổi quà cùng quê chỉ hiện luật."
+          placeholder="Mỗi dòng một quê. Để trống thì ô mở quà cùng quê chỉ hiện luật."
           value={townsText}
           onChange={(e) => setTownsText(e.target.value)}
         />
