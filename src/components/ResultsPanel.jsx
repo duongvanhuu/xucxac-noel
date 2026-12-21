@@ -2,8 +2,9 @@ import { colorIndex } from "./Wheel.jsx";
 
 const fmtTime = (ts) => new Date(ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 
-/* Khung nhỏ bên phải: các kết quả đã quay, mới nhất ở trên cùng */
-export default function ResultsPanel({ history, tasks }) {
+/* Khung nhỏ bên phải: các kết quả đã quay, mới nhất ở trên cùng.
+   people = { left, total } (trang /santa): còn bao nhiêu người chưa được gọi tên */
+export default function ResultsPanel({ history, tasks, people }) {
   const n = tasks.length;
   return (
     <aside className="results" aria-labelledby="resultsTitle">
@@ -11,6 +12,11 @@ export default function ResultsPanel({ history, tasks }) {
         <h2 id="resultsTitle">Kết quả đã quay</h2>
         {history.length > 0 && <span className="results-count">{history.length}</span>}
       </div>
+      {people && (
+        <p className="results-left">
+          Còn <b>{people.left}</b>/{people.total} người chưa được gọi tên
+        </p>
+      )}
       {history.length === 0 ? (
         <p className="results-empty">Chưa có lượt quay nào.<br />Bấm QUAY để bắt đầu nhé!</p>
       ) : (

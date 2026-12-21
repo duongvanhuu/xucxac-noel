@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import config, { MAX_TASKS, MIN_TASKS, THEMES } from "../config.js";
+import { MAX_TASKS, MIN_TASKS, THEMES } from "../config.js";
 import { SANTA } from "../lib/art.js";
-import { availability, firstRoundLeft, parseList, poolSummary, ruleLabel, SEEN } from "../lib/game.js";
+import { availability, cellKey, firstRoundLeft, limitSummary, parseList, poolSummary, ruleLabel, SEEN } from "../lib/game.js";
 import { colorIndex } from "./Wheel.jsx";
 
 /* <dialog> gốc của trình duyệt: có sẵn bẫy focus, phím Esc và lớp nền */
@@ -36,15 +36,27 @@ export function Num({ index, total, className = "", bauble = false }) {
 }
 
 const PICK_LABEL = { person: "Người được gọi tên", month: "Tháng sinh", hometown: "Quê" };
+const PICK_MANY = { person: "người được gọi tên", month: "tháng", hometown: "quê" };
 
-/* Kết quả bốc (người / tháng / quê) hiện ngay khi thẻ mở */
+/* Kết quả bốc (người / tháng / quê) hiện ngay khi thẻ mở; bốc nhiều người thì mỗi tên một dòng, lần lượt hiện ra */
 function PickValue({ pick }) {
+  const many = pick.values?.length > 1 ? pick.values : null;
   return (
-    <div className={`pick pick--${pick.type}`}>
-      <p className="pick-label">{PICK_LABEL[pick.type]}</p>
-      <p className="pick-value">
-        <span>{pick.value}</span>
-      </p>
+    <div className={`pick pick--${pick.type}${many ? " pick--many" : ""}`}>
+      <p className="pick-label">{pick.label || (many ? `${many.length} ${PICK_MANY[pick.type]}` : PICK_LABEL[pick.type])}</p>
+      {many ? (
+        <ol className="pick-names">
+          {many.map((v, k) => (
+            <li key={k}>
+              <span style={{ "--k": k }}>{v}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="pick-value">
+          <span>{pick.value}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -74,7 +86,7 @@ export function ResultDialog({ result, tasks, onClose, onUndo }) {
     <Modal
       open={!!task}
       onClose={onClose}
-      className={`result${result?.pick ? " has-pick" : ""}`}
+      className={`result${result?.pick ? " has-pick" : ""}${result?.pick?.values?.length > 1 ? " has-many" : ""}`}
       labelledBy="resultTitle"
       // thẻ bay ra từ chỗ kim chỉ (toạ độ so với giữa màn hình)
       style={result?.from ? { "--fx": `${Math.round(result.from.x)}px`, "--fy": `${Math.round(result.from.y)}px` } : undefined}
@@ -154,7 +166,7 @@ export function HistoryDialog({ open, history, onClear, onClose }) {
 function FirstRound({ tasks, lists, used }) {
   const left = firstRoundLeft(tasks, availability(tasks, lists, used), used);
   const seen = new Set(used[SEEN] || []);
-  const done = tasks.filter((t) => seen.has(t.title)).length;
+  const done = tasks.filter((t) => seen.has(cellKey(t))).length;
   return (
     <li>
       <span className="gs-cells">Vòng đầu</span>
@@ -170,13 +182,15 @@ function FirstRound({ tasks, lists, used }) {
   );
 }
 
-function GameStatus({ tasks, lists, used, onNewGame }) {
+// firstRound = false (trang /santa): không có vòng đầu nên không hiện dòng "Vòng đầu"
+function GameStatus({ tasks, lists, used, firstRound = true, onNewGame }) {
   const summary = poolSummary(tasks, lists, used);
+  const limits = limitSummary(tasks, used);
   return (
     <>
       <p className="settings-section" style={{ marginTop: 0 }}>Tình hình ván</p>
       <ul className="game-status">
-        <FirstRound tasks={tasks} lists={lists} used={used} />
+        {firstRound && <FirstRound tasks={tasks} lists={lists} used={used} />}
         {summary.map((g) => (
           <li key={g.pool}>
             <span className="gs-cells">Ô {g.cells.join(", ")}</span>
@@ -184,6 +198,17 @@ function GameStatus({ tasks, lists, used, onNewGame }) {
               {g.count}/{g.total}
             </span>
             <span className="gs-list">{g.shown.length ? g.shown.join(", ") : "Chưa ra lượt nào"}</span>
+          </li>
+        ))}
+        {limits.map((g) => (
+          <li key={g.title}>
+            <span className="gs-cells">Ô {g.cells.join(", ")}</span>
+            <span className="gs-count">
+              {g.count}/{g.total}
+            </span>
+            <span className="gs-list">
+              {g.title}: {g.count < g.total ? `còn ${g.total - g.count} lần` : "đã ra đủ số lần"}
+            </span>
           </li>
         ))}
       </ul>
@@ -219,12 +244,14 @@ const qualityHint = (setting, quality) =>
     ? `Đang dùng: ${QUALITY_NAMES[quality]}. Máy chạy chậm sẽ tự giảm hiệu ứng (Nhẹ, rồi Siêu nhẹ).`
     : QUALITY_HINTS[setting];
 
-function SettingsForm({ tasks, lists, used, theme, onTheme, quality, qualitySetting, onQuality, onSave, onNewGame, onCancel }) {
+function SettingsForm({ tasks, lists, used, firstRound, defaults, theme, onTheme, quality, qualitySetting, onQuality, onSave, onNewGame, onCancel }) {
   const [draft, setDraft] = useState(() => tasks.map((t) => ({ ...t })));
   const [playersText, setPlayersText] = useState(() => lists.players.join("\n"));
   const [townsText, setTownsText] = useState(() => lists.hometowns.join("\n"));
   const playerCount = parseList(playersText).length;
   const townCount = parseList(townsText).length;
+  // vòng quay không có ô bốc quê (trang /santa) thì không cần ô nhập danh sách quê
+  const showTowns = lists.hometowns.length > 0 || draft.some((t) => t.rule?.pick === "hometown");
   const lastInput = useRef(null);
   const focusLast = useRef(false);
   const fields = useRef(null);
@@ -262,9 +289,12 @@ function SettingsForm({ tasks, lists, used, theme, onTheme, quality, qualitySett
         e.preventDefault();
         onSave({
           tasks: draft.map((t, i) => ({
+            ...(t.id ? { id: t.id } : {}),
             title: t.title.trim() || `Thử thách ${i + 1}`,
             desc: t.desc.trim(),
             ...(t.rule ? { rule: t.rule } : {}),
+            ...(t.limit ? { limit: t.limit } : {}),
+            ...(t.pickLabel ? { pickLabel: t.pickLabel } : {}),
           })),
           players: parseList(playersText),
           hometowns: parseList(townsText),
@@ -277,7 +307,7 @@ function SettingsForm({ tasks, lists, used, theme, onTheme, quality, qualitySett
       </div>
 
       <div className="settings-fields" ref={fields}>
-        <GameStatus tasks={tasks} lists={lists} used={used} onNewGame={onNewGame} />
+        <GameStatus tasks={tasks} lists={lists} used={used} firstRound={firstRound} onNewGame={onNewGame} />
 
         <p className="settings-section">Giao diện</p>
         <div className="themes">
@@ -334,7 +364,7 @@ function SettingsForm({ tasks, lists, used, theme, onTheme, quality, qualitySett
                 value={t.desc}
                 onChange={(e) => update(i, { desc: e.target.value })}
               />
-              {t.rule && <p className="s-rule">{ruleLabel(draft, i)}</p>}
+              {(t.rule || t.limit) && <p className="s-rule">{ruleLabel(draft, i)}</p>}
             </div>
             <button
               type="button"
@@ -361,17 +391,21 @@ function SettingsForm({ tasks, lists, used, theme, onTheme, quality, qualitySett
           onChange={(e) => setPlayersText(e.target.value)}
         />
 
-        <label className="settings-section" htmlFor="townsList">
-          Danh sách quê <span className="s-count">· {townCount} quê</span>
-        </label>
-        <textarea
-          id="townsList"
-          className="s-list"
-          rows={4}
-          placeholder="Mỗi dòng một quê. Để trống thì ô mở quà cùng quê chỉ hiện luật."
-          value={townsText}
-          onChange={(e) => setTownsText(e.target.value)}
-        />
+        {showTowns && (
+          <>
+            <label className="settings-section" htmlFor="townsList">
+              Danh sách quê <span className="s-count">· {townCount} quê</span>
+            </label>
+            <textarea
+              id="townsList"
+              className="s-list"
+              rows={4}
+              placeholder="Mỗi dòng một quê. Để trống thì ô mở quà cùng quê chỉ hiện luật."
+              value={townsText}
+              onChange={(e) => setTownsText(e.target.value)}
+            />
+          </>
+        )}
       </div>
 
       <div className="settings-actions">
@@ -390,9 +424,9 @@ function SettingsForm({ tasks, lists, used, theme, onTheme, quality, qualitySett
           type="button"
           className="ghost-btn"
           onClick={() => {
-            setDraft(config.tasks.slice(0, MAX_TASKS).map((t) => ({ ...t })));
-            setPlayersText(config.players.join("\n"));
-            setTownsText(config.hometowns.join("\n"));
+            setDraft(defaults.tasks.map((t) => ({ ...t })));
+            setPlayersText(defaults.players.join("\n"));
+            setTownsText(defaults.hometowns.join("\n"));
           }}
         >
           Khôi phục mặc định
@@ -416,7 +450,7 @@ function SettingsForm({ tasks, lists, used, theme, onTheme, quality, qualitySett
   );
 }
 
-export function SettingsDialog({ open, tasks, lists, used, theme, onTheme, quality, qualitySetting, onQuality, onSave, onNewGame, onClose }) {
+export function SettingsDialog({ open, tasks, lists, used, firstRound, defaults, theme, onTheme, quality, qualitySetting, onQuality, onSave, onNewGame, onClose }) {
   return (
     <Modal open={open} onClose={onClose} className="settings" labelledBy="settingsTitle">
       <div className="candy">
@@ -424,6 +458,8 @@ export function SettingsDialog({ open, tasks, lists, used, theme, onTheme, quali
           tasks={tasks}
           lists={lists}
           used={used}
+          firstRound={firstRound}
+          defaults={defaults}
           theme={theme}
           onTheme={onTheme}
           quality={quality}

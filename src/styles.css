@@ -256,6 +256,17 @@ body {
 .icon-btn .ic-off { display: none; }
 .icon-btn[aria-pressed="true"] .ic-on { display: none; }
 .icon-btn[aria-pressed="true"] .ic-off { display: block; }
+/* nút chuyển vòng quay (trang chính ↔ /santa): viên thuốc có chữ, đứng tách khỏi các nút tròn */
+.switch-btn {
+  width: auto; display: flex; align-items: center; gap: 8px; margin-right: 6px;
+  padding: 0 17px 0 14px; border-radius: 999px;
+  font: 700 14px/1 var(--font); white-space: nowrap; text-decoration: none;
+  border-color: rgba(255, 226, 154, .8);
+}
+.switch-btn svg { width: 18px; height: 18px; }
+.switch-btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.switch-btn[aria-disabled="true"]:hover { background: rgb(var(--deep) / .7); }
+.switch-btn[aria-disabled="true"]:active { transform: none; }
 
 /* ---------- Header ---------- */
 .top {
@@ -836,6 +847,9 @@ body {
   .icon-btn { width: 34px; height: 34px; }
   .icon-btn svg { width: 16px; height: 16px; }
   .tip::before { right: calc(17px - 6px); }
+  /* màn hẹp: nút chuyển vòng quay chỉ còn biểu tượng (chữ đè lên logo ở giữa) */
+  .switch-btn { width: 34px; padding: 0; margin-right: 2px; justify-content: center; }
+  .switch-label { display: none; }
   .tag-string { height: 62px; }
   .tags { gap: 14px; }
   .merry { gap: 6px; }

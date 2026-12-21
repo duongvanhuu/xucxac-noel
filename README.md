@@ -55,6 +55,33 @@ Mỗi ô có thể có `rule` trong `src/config.js` (chỉ sửa ở file này):
   người / tháng / quê vừa bốc được trả lại danh sách, ô vừa trúng lại tính là chưa ra ở vòng đầu.
 - Chạy kiểm tra logic luật: `npm test`.
 
+## Vòng quay thứ hai: Thử thách Ông già Noel (`/santa`)
+
+Mở `http://localhost:5173/santa` (bản deploy: `https://<tên-miền>/santa`). Nội dung nằm ở `santa` trong `src/config.js`.
+
+| Ô | Khi trúng |
+| --- | --- |
+| 1. Quà từ ông già Noel | bốc 1 người — “Chúc mừng bạn đã nhận được món quà từ ông già Noel!”; tối đa **4 lượt** |
+| 2. Santa Ho Ho Ho | bốc 3 người; **1 lượt** |
+| 3. Đấu mắt | bốc 2 người; **1 lượt** |
+| 4. Santa says | bốc 3 người; **1 lượt** |
+| 5. Đọc nhanh không vấp | bốc 3 người; **1 lượt** |
+
+- **Tách riêng khỏi trang chính:** ô, ván chơi, lịch sử và phần sửa trong ⚙ lưu bằng khoá riêng (`xxsanta.*`),
+  chơi trang này không ảnh hưởng ván đổi quà. Danh sách người chơi vẫn là 50 người trong `config.players`.
+- **Ai đã được gọi tên thì bị loại luôn:** cả 5 ô dùng chung một danh sách, người đã ra ở bất kỳ ô nào không bao giờ
+  bị gọi lại. Khung bên phải hiện “Còn N/50 người chưa được gọi tên”; ⚙ → Tình hình ván liệt kê những người đã ra.
+- **Mỗi ô ra có hạn:** ô quà có `limit: 4`, mỗi ô trò chơi có `limit: 1`. Ô trúng đủ số lần thì bị làm mờ, đóng dấu
+  “HẾT LƯỢT” và vòng quay không bao giờ dừng ở đó nữa. Cả ván có đúng **8 lượt**. Một ván gọi tên 15 người
+  (4 người nhận quà, 3 + 2 + 3 + 3 người chơi trò chơi).
+- **Ngẫu nhiên hoàn toàn** (`firstRound: false`, không có vòng đầu như trang chính): mỗi lượt như rút 1 lá thăm trong
+  các lá còn lại — 4 lá quà + 4 lá trò chơi. Ô quà còn 4 lượt thì dễ trúng gấp 4 lần một ô trò chơi; lượt nào (kể cả
+  lượt cuối) cũng có khoảng 1/2 khả năng ra quà, nên tới lượt cuối vẫn chưa biết trước ô nào.
+- Quay nhầm → **Bỏ lượt này**: người vừa bốc được trả lại danh sách, ô quà vừa trúng được trả lại 1 lượt.
+- Trường mới trong ô (dùng được ở cả hai trang): `id` (mã riêng, cần khi nhiều ô trùng tên), `rule.count`
+  (số người bốc một lượt), `limit` (số lần tối đa ô được trúng), `pickLabel` (nhãn trên tên được bốc).
+- Thêm đường dẫn mới: khai báo trong `src/games.js` và thêm vào `vercel.json` (để Vercel trả về `index.html`).
+
 ## Phím tắt
 
 - `Space` hoặc bấm vào vòng quay: quay
@@ -79,7 +106,9 @@ Hoặc đẩy lên GitHub rồi vào vercel.com → Add New → Project → Impo
 ```
 index.html                  ← trang gốc của Vite
 public/assets/              ← logo Secomus, BOGOS
-src/config.js               ← nội dung, giao diện mặc định
+vercel.json                 ← cho Vercel trả về index.html ở đường dẫn /santa
+src/config.js               ← nội dung, giao diện mặc định (trang chính + `santa` cho trang /santa)
+src/games.js                ← chọn vòng quay theo đường dẫn, khoá lưu trình duyệt riêng của từng vòng quay
 src/App.jsx                 ← bố cục trang, trạng thái chung
 src/components/Wheel.jsx    ← vòng quay (vành kim loại, mặt sơn bóng, chốt), kim chỉ, logic quay, ô trúng sáng lên
 src/components/Scene3D.jsx  ← khung chứa cảnh trang trí 3D (tự chuyển sang SVG nếu máy không có WebGL)

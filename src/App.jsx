@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import config, { MAX_TASKS, MIN_TASKS, THEMES } from "./config.js";
+import { otherGame } from "./games.js";
 import { HOLLY } from "./lib/art.js";
-import { activeRule, availability, cleanList, draw, markSeen, sanitizeRule, spinPool, validUsed } from "./lib/game.js";
+import {
+  activeRule,
+  availability,
+  cleanList,
+  draw,
+  peopleLeft,
+  recordSpin,
+  sanitizeLimit,
+  sanitizeRule,
+  spinPool,
+  validUsed,
+} from "./lib/game.js";
 import { reduceMotion, useStoredState } from "./lib/hooks.js";
 import { autoQuality, lighter, rememberAuto, validQuality, watchFrames } from "./lib/quality.js";
 import { playChime, setMuted as setSoundMuted, warmUpAudio } from "./lib/sound.js";
@@ -14,12 +26,23 @@ import ResultsPanel from "./components/ResultsPanel.jsx";
 import Wheel from "./components/Wheel.jsx";
 
 const HISTORY_MAX = 100;
-// ô = { title, desc, rule? } — rule là luật bốc người / tháng / quê (xem src/config.js)
+// ô = { id?, title, desc, rule?, limit?, pickLabel? } — rule là luật bốc người / tháng / quê, limit là số lần ô
+// được trúng (xem src/config.js); id là mã riêng của ô khi nhiều ô trùng tên; pickLabel là nhãn trên tên được bốc
+const text = (v) => (typeof v === "string" && v.trim() ? v.trim() : "");
 const cleanTask = (t, i) => {
   const rule = sanitizeRule(t?.rule);
-  return { title: String(t?.title || `Thử thách ${i + 1}`), desc: String(t?.desc || ""), ...(rule ? { rule } : {}) };
+  const limit = sanitizeLimit(t?.limit);
+  const id = text(t?.id);
+  const pickLabel = text(t?.pickLabel);
+  return {
+    ...(id ? { id } : {}),
+    title: String(t?.title || `Thử thách ${i + 1}`),
+    desc: String(t?.desc || ""),
+    ...(rule ? { rule } : {}),
+    ...(limit ? { limit } : {}),
+    ...(pickLabel ? { pickLabel } : {}),
+  };
 };
-const defaultTasks = () => config.tasks.slice(0, MAX_TASKS).map(cleanTask);
 
 const validTasks = (v) =>
   Array.isArray(v) && v.length >= MIN_TASKS && v.length <= MAX_TASKS ? v.map(cleanTask) : undefined;
@@ -31,8 +54,6 @@ const validHistory = (v) =>
     : undefined;
 // danh sách người / quê: null = dùng bản trong config.js (để sửa config.js sau này vẫn có hiệu lực)
 const validList = (v) => (v === null ? null : Array.isArray(v) ? cleanList(v) : undefined);
-const DEFAULT_PLAYERS = cleanList(config.players);
-const DEFAULT_TOWNS = cleanList(config.hometowns);
 const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const validTheme = (v) => (THEMES.some((t) => t.id === v) ? v : undefined);
 
@@ -50,9 +71,36 @@ const Tip = ({ label, keys }) => (
   </span>
 );
 
-function Toolbar({ muted, onMute, onHistory, onSettings }) {
+// tiêu đề tab của trang chính (trong index.html); vòng quay có pageTitle riêng thì dùng pageTitle
+const HOME_TITLE = document.title;
+
+/* nút chuyển sang vòng quay kia (trang chính ↔ /santa). Là đường link thật: Ctrl/⌘ + bấm vẫn mở tab mới.
+   Đang quay / thẻ kết quả đang mở thì nút mờ đi, bấm không chuyển (lượt đang quay không bị ghi nhầm sang vòng kia). */
+function SwitchButton({ to, disabled, onSwitch }) {
+  return (
+    <a
+      className="icon-btn switch-btn"
+      href={to.path}
+      aria-disabled={disabled || undefined}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        if (!disabled) onSwitch(to);
+      }}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <span className="switch-label">{to.switchLabel}</span>
+      <Tip label={disabled ? "Chờ lượt quay xong để chuyển" : `Chuyển sang ${to.conf.title}`} />
+    </a>
+  );
+}
+
+function Toolbar({ muted, onMute, onHistory, onSettings, switchTo, canSwitch, onSwitch }) {
   return (
     <div className="toolbar">
+      <SwitchButton to={switchTo} disabled={!canSwitch} onSwitch={onSwitch} />
       <button className="icon-btn" type="button" aria-pressed={muted} aria-keyshortcuts="M" onClick={onMute}>
         <svg className="ic-on" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 9v6h4l5 4V5L8 9H4z" />
@@ -106,16 +154,41 @@ const Holly = ({ flip }) => (
 );
 
 // khoá cũ không còn dùng. Đổi sang bộ 9 ô (12/2026): ô, quê, ván chơi và lịch sử theo bộ ô cũ bỏ hết.
-const OLD_KEYS = ["xxnoel.theme", "xxnoel.tasks.v2", "xxnoel.hometowns.v1", "xxnoel.game.v1", "xxnoel.history.v1"];
+// Trang /santa đổi từ 8 ô sang 5 ô: bỏ ô, ván chơi, lịch sử của bản 8 ô; rồi mỗi ô trò chơi chỉ ra 1 lần: bỏ bản .v2.
+const OLD_KEYS = [
+  "xxnoel.theme",
+  "xxnoel.tasks.v2",
+  "xxnoel.hometowns.v1",
+  "xxnoel.game.v1",
+  "xxnoel.history.v1",
+  "xxsanta.tasks.v1",
+  "xxsanta.game.v1",
+  "xxsanta.history.v1",
+  "xxsanta.tasks.v2",
+  "xxsanta.game.v2",
+  "xxsanta.history.v2",
+];
 
-export default function App() {
-  // khoá mới (.v3 / .v2): máy từng mở bản cũ cũng nhận bộ ô mới, danh sách quê mới và vào ván sạch
-  // (không mang theo người / tháng / quê đã ra lúc chạy thử với bộ ô cũ)
-  const [tasks, setTasks] = useStoredState("xxnoel.tasks.v3", defaultTasks, validTasks);
-  const [storedPlayers, setStoredPlayers] = useStoredState("xxnoel.players.v1", null, validList);
-  const [storedTowns, setStoredTowns] = useStoredState("xxnoel.hometowns.v2", null, validList);
-  const [used, setUsed] = useStoredState("xxnoel.game.v2", {}, validUsed); // những gì đã ra, theo nhóm + ô đã ra ở vòng đầu
-  const [history, setHistory] = useStoredState("xxnoel.history.v2", [], validHistory);
+/*
+ * game: vòng quay của trang (xem src/games.js) — { conf: nội dung trong config.js, keys: khoá lưu trình duyệt }.
+ * Trang chính dùng khoá .v3 / .v2: máy từng mở bản cũ cũng nhận bộ ô mới, danh sách quê mới và vào ván sạch
+ * (không mang theo người / tháng / quê đã ra lúc chạy thử với bộ ô cũ).
+ */
+export default function App({ game, onSwitchGame }) {
+  const { conf, keys } = game;
+  const defaults = useMemo(
+    () => ({
+      tasks: conf.tasks.slice(0, MAX_TASKS).map(cleanTask),
+      players: cleanList(conf.players),
+      hometowns: cleanList(conf.hometowns),
+    }),
+    [conf]
+  );
+  const [tasks, setTasks] = useStoredState(keys.tasks, () => defaults.tasks, validTasks);
+  const [storedPlayers, setStoredPlayers] = useStoredState(keys.players, null, validList);
+  const [storedTowns, setStoredTowns] = useStoredState(keys.towns, null, validList);
+  const [used, setUsed] = useStoredState(keys.game, {}, validUsed); // những gì đã ra, theo nhóm + ô đã ra ở vòng đầu
+  const [history, setHistory] = useStoredState(keys.history, [], validHistory);
   const [muted, setMuted] = useStoredState("xxnoel.muted", false, (v) => (typeof v === "boolean" ? v : undefined));
   // khoá .v2: mọi máy (kể cả máy từng chọn giao diện khác) mở lại đều vào Đêm tuyết mặc định
   const [theme, setTheme] = useStoredState("xxnoel.theme.v2", validTheme(config.theme) || "night", validTheme);
@@ -142,6 +215,10 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  useEffect(() => {
+    document.title = conf.pageTitle || HOME_TITLE;
+  }, [conf]);
 
   // khoá cũ không còn dùng: dọn khỏi bộ nhớ trình duyệt
   useEffect(() => {
@@ -184,13 +261,17 @@ export default function App() {
   }, []);
 
   const lists = useMemo(
-    () => ({ players: storedPlayers ?? DEFAULT_PLAYERS, hometowns: storedTowns ?? DEFAULT_TOWNS }),
-    [storedPlayers, storedTowns]
+    () => ({ players: storedPlayers ?? defaults.players, hometowns: storedTowns ?? defaults.hometowns }),
+    [storedPlayers, storedTowns, defaults]
   );
   const available = useMemo(() => availability(tasks, lists, used), [tasks, lists, used]);
-  // vòng đầu: mọi ô ra đủ 1 lượt rồi mới quay ngẫu nhiên hoàn toàn
-  const pool = useMemo(() => spinPool(tasks, available, used), [tasks, available, used]);
+  // vòng đầu: mọi ô ra đủ 1 lượt rồi mới quay ngẫu nhiên hoàn toàn. Trang /santa (firstRound: false) bỏ vòng đầu:
+  // mỗi lượt rút 1 lá thăm trong các lượt còn lại của các ô (xem spinPool trong lib/game.js)
+  const firstRound = conf.firstRound !== false;
+  const pool = useMemo(() => spinPool(tasks, available, used, firstRound), [tasks, available, used, firstRound]);
   const anyLeft = available.some(Boolean);
+  // trang /santa: khung bên phải hiện còn bao nhiêu người chưa được gọi tên (người đã gọi bị loại khỏi danh sách)
+  const people = conf.showPeopleLeft ? peopleLeft(tasks, lists, used) : null;
   const canSpin = !result && !revealing && !dialog && anyLeft;
 
   const handleResult = useCallback(
@@ -198,8 +279,11 @@ export default function App() {
       const task = tasks[index];
       // bốc ngay khi vòng quay dừng và lưu lại, để lỡ tải lại trang cũng không mất kết quả
       const d = draw(task, lists, used);
-      const pick = d ? { type: activeRule(task, lists).pick, value: d.display } : null;
-      setUsed(markSeen(d ? d.used : used, task.title)); // ô này đã ra ở vòng đầu (lượt vẫn tính vào luật của ô)
+      const pick = d
+        ? { type: activeRule(task, lists).pick, value: d.display, values: d.shown, label: task.pickLabel }
+        : null;
+      // ô này đã ra ở vòng đầu (lượt vẫn tính vào luật của ô); ô có limit được đếm thêm 1 lần trúng
+      setUsed(recordSpin(d ? d.used : used, task));
       const t = Date.now();
       setHistory((h) => [{ n: index + 1, title: task.title, ...(d ? { pick: d.display } : {}), t }, ...h].slice(0, HISTORY_MAX));
       // đủ để bỏ lượt nếu quay nhầm: trả lại danh sách "đã ra" (cả ô đã ra ở vòng đầu) như trước lượt này và xoá dòng lịch sử
@@ -275,6 +359,12 @@ export default function App() {
         onMute={() => setMuted((m) => !m)}
         onHistory={() => setDialog("history")}
         onSettings={() => setDialog("settings")}
+        switchTo={otherGame(game)}
+        canSwitch={idle}
+        onSwitch={(to) => {
+          setAnnounce(`Đã chuyển sang ${to.conf.title}.`);
+          onSwitchGame?.(to);
+        }}
       />
 
       <main className="layout">
@@ -298,15 +388,15 @@ export default function App() {
             <p className="merry">
               <Holly />
               <span className="merry-text">
-                {config.merry}
+                {conf.merry}
                 <Glint x="12%" y="18%" d="3.1s" />
                 <Glint x="88%" y="30%" d="5.4s" />
               </span>
               <Holly flip />
             </p>
-            <h1 className="title" aria-label={config.title}>
+            <h1 className="title" aria-label={conf.title}>
               <span aria-hidden="true">
-                {Array.from(config.title.normalize("NFC")).map((ch, i) => (
+                {Array.from(conf.title.normalize("NFC")).map((ch, i) => (
                   <span key={i} className="ch" style={{ "--i": i }}>
                     {ch === " " ? "\u00a0" : ch}
                   </span>
@@ -318,11 +408,12 @@ export default function App() {
               <Glint x="79%" y="66%" d="2.9s" />
               <Glint x="97%" y="20%" d="5.9s" />
             </h1>
-            <p className="subtitle">{config.subtitle}</p>
+            <p className="subtitle">{conf.subtitle}</p>
           </header>
 
           <section className="stage" aria-label="Vòng quay">
             <Wheel
+              key={game.id}
               ref={wheel}
               tasks={tasks}
               available={available}
@@ -338,7 +429,7 @@ export default function App() {
             <p className="sr-only" aria-live="assertive">{announce}</p>
           </section>
         </div>
-        <ResultsPanel history={revealing ? history.slice(1) : history} tasks={tasks} />
+        <ResultsPanel history={revealing ? history.slice(1) : history} tasks={tasks} people={people} />
       </main>
 
       <footer className="foot">Merry Christmas &amp; Happy New Year 2027 · Secomus × BOGOS</footer>
@@ -364,6 +455,8 @@ export default function App() {
         tasks={tasks}
         lists={lists}
         used={used}
+        firstRound={firstRound}
+        defaults={defaults}
         theme={theme}
         onTheme={setTheme}
         quality={quality}
@@ -371,8 +464,8 @@ export default function App() {
         onQuality={setQualitySetting}
         onSave={(next) => {
           setTasks(next.tasks);
-          setStoredPlayers(sameList(next.players, DEFAULT_PLAYERS) ? null : next.players);
-          setStoredTowns(sameList(next.hometowns, DEFAULT_TOWNS) ? null : next.hometowns);
+          setStoredPlayers(sameList(next.players, defaults.players) ? null : next.players);
+          setStoredTowns(sameList(next.hometowns, defaults.hometowns) ? null : next.hometowns);
           setDialog(null);
         }}
         onNewGame={() => {

@@ -3,9 +3,10 @@ import { useCallback, useEffect, useState } from "react";
 export const reduceMotion =
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// state lưu vào localStorage; validate(value) trả về giá trị hợp lệ hoặc undefined
+// state lưu vào localStorage; validate(value) trả về giá trị hợp lệ hoặc undefined.
+// Đổi key (nút chuyển vòng quay: trang chính ↔ /santa) thì đọc lại giá trị của key mới ngay trong lượt vẽ đó.
 export function useStoredState(key, fallback, validate) {
-  const [value, setValue] = useState(() => {
+  const read = () => {
     try {
       const raw = localStorage.getItem(key);
       if (raw !== null) {
@@ -17,22 +18,29 @@ export function useStoredState(key, fallback, validate) {
       /* dữ liệu hỏng hoặc chế độ riêng tư */
     }
     return typeof fallback === "function" ? fallback() : fallback;
-  });
+  };
+  const [state, setState] = useState(() => ({ key, value: read() }));
+  let current = state;
+  if (state.key !== key) {
+    current = { key, value: read() };
+    setState(current);
+  }
   const set = useCallback(
     (next) => {
-      setValue((prev) => {
-        const resolved = typeof next === "function" ? next(prev) : next;
+      setState((prev) => {
+        if (prev.key !== key) return prev; // lệnh ghi muộn của vòng quay trước: không ghi đè vòng quay đang mở
+        const resolved = typeof next === "function" ? next(prev.value) : next;
         try {
           localStorage.setItem(key, JSON.stringify(resolved));
         } catch {
           /* bỏ qua */
         }
-        return resolved;
+        return { key, value: resolved };
       });
     },
     [key]
   );
-  return [value, set];
+  return [current.value, set];
 }
 
 // bề rộng khung nhìn không tính thanh cuộn. Không dùng innerWidth: trên điện thoại innerWidth nở theo nội dung,
