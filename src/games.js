@@ -13,9 +13,10 @@ export const MAIN = {
   path: "/",
   conf: config,
   switchLabel: "Vòng đổi quà", // chữ trên nút chuyển sang vòng quay này (ở thanh công cụ của trang kia)
-  // giữ nguyên các khoá cũ: máy đang chơi dở ván đổi quà không bị mất gì
+  // giữ nguyên các khoá cũ: máy đang chơi dở ván đổi quà không bị mất gì.
+  // tasks .v7: ô 10 "Quà từ ông già Noel" ra 3 lần (lần 2, 3 trong lượt 14–20) — máy từng mở bản trước cũng nhận bộ ô mới
   keys: {
-    tasks: "xxnoel.tasks.v3",
+    tasks: "xxnoel.tasks.v7",
     players: "xxnoel.players.v1",
     towns: "xxnoel.hometowns.v2",
     game: "xxnoel.game.v2",
@@ -26,17 +27,18 @@ export const MAIN = {
 // .v2: đổi từ 8 ô (4 ô quà) sang 5 ô (1 ô quà × 4 lượt).
 // .v3: mỗi ô trò chơi chỉ ra 1 lần — máy từng mở bản trước cũng nhận bộ ô mới (kể cả bộ ô đã sửa trong ⚙)
 // và vào ván sạch, để ô trò chơi đã ra ở ván cũ không được quay lại thêm lần nữa
+// .v4: bỏ bốc tên, thẻ kết quả chỉ hiện tên ô — vào ván sạch để lịch sử không còn tên người của các lượt cũ
 export const SANTA = {
   id: "santa",
   path: "/santa",
   conf: santa,
   switchLabel: "Vòng Santa",
   keys: {
-    tasks: "xxsanta.tasks.v3",
+    tasks: "xxsanta.tasks.v4",
     players: "xxsanta.players.v1",
     towns: "xxsanta.hometowns.v1",
-    game: "xxsanta.game.v3",
-    history: "xxsanta.history.v3",
+    game: "xxsanta.game.v4",
+    history: "xxsanta.history.v4",
   },
 };
 

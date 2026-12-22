@@ -4,16 +4,25 @@
  *
  * tasks: từ 2 đến 12 mục — mỗi mục là một ô trên vòng quay (theo thứ tự 1, 2, 3…).
  * Tên nên ngắn (≤ 20 ký tự) để hiển thị đẹp trên vòng quay.
+ * desc: ghi chú luật cho MC — chỉ hiện trong ⚙, không hiện trên thẻ kết quả (MC tự nói luật).
  *
  * rule (không bắt buộc) — luật của ô, chỉ sửa được ở file này:
  *   pick: "person" (bốc 1 người trong players), "month" (bốc 1 tháng 1–12), "hometown" (bốc 1 quê trong hometowns)
  *   pool: tên nhóm. Các ô cùng nhóm dùng chung danh sách "đã ra" → không lặp giữa các ô đó.
  *         Bỏ trống = nhóm riêng theo pick.
  *   max:  số lượt tối đa của nhóm. Hết lượt → ô bị làm mờ "Hết lượt", vòng quay không dừng ở đó nữa.
- * Ô không có rule: chỉ hiện mô tả.
+ * Ô không có rule: không bốc gì, thẻ kết quả chỉ hiện tên ô.
  *
- * Vòng đầu (áp dụng cho mọi ô): mỗi ô ra đủ 1 lượt trước, thứ tự ngẫu nhiên, rồi vòng quay mới dừng ngẫu nhiên
- * hoàn toàn. Ví dụ 6 ô → 6 lượt đầu ra đủ 6 ô. Lượt ở vòng đầu vẫn bốc và trừ lượt theo rule của ô như bình thường.
+ * limit (không bắt buộc): ô này ra tối đa N lần, hết thì làm mờ.
+ * after: "tên ô khác" (không bắt buộc): lần đầu tiên ô này ra là ngay lượt sau khi ô kia ra.
+ * window: [từ, đến] (không bắt buộc, đi cùng limit): các lần (còn lại) của ô chỉ ra trong khoảng lượt đó,
+ *   đủ `limit` lần, rơi vào lượt ngẫu nhiên trong khoảng. Ô có after / window không tính vào vòng đầu.
+ * gap (đi cùng window): 2 lần trúng cách nhau ít nhất gap lượt. Mặc định 2 = không liền nhau; 3 = có ít nhất 2 lượt khác xen giữa.
+ *
+ * Vòng đầu (áp dụng cho mọi ô): mỗi ô ra đủ 1 lượt trước, rồi vòng quay mới dừng ngẫu nhiên hoàn toàn.
+ * Ví dụ 6 ô → 6 lượt đầu ra đủ 6 ô. Lượt ở vòng đầu vẫn bốc và trừ lượt theo rule của ô như bình thường.
+ * firstRoundOrder: các ô ra trước ở vòng đầu, đúng thứ tự này (ghi đúng tên ô); các ô còn lại của vòng đầu ra sau,
+ * thứ tự ngẫu nhiên. Đổi tên ô thì sửa tên ở đây theo. Để [] = cả vòng đầu thứ tự ngẫu nhiên.
  */
 const config = {
   merry: "Merry Christmas 2026",
@@ -98,6 +107,10 @@ const config = {
     "Thanh Hóa", // 1
   ],
 
+  // vòng đầu: lượt 1 Truyền quà → lượt 2 Ông già Noel đổi quà → lượt 3 Mở quà cùng quê → lượt 4 Đổi quà tháng sinh,
+  // lượt 5–9 là 5 ô bốc người theo thứ tự ngẫu nhiên. Hết vòng đầu thì quay ngẫu nhiên hoàn toàn.
+  firstRoundOrder: ["Truyền quà", "Ông già Noel đổi quà", "Mở quà cùng quê", "Đổi quà tháng sinh"],
+
   // 5 ô bốc người (ô 2–6) dùng chung một danh sách: ai đã được gọi tên ở 1 ô thì không bị gọi lại ở cả 5 ô
   // (người đã out cũng không bị gọi nữa). Vòng quay chỉ hiện 1 người, người đó chọn ai / out hay không thì tự xử lý.
   tasks: [
@@ -144,6 +157,22 @@ const config = {
       desc: "Ai có quê ở đây thì mở món quà mình đang cầm.",
       rule: { pick: "hometown" },
     },
+    // Ô 10: không nằm trong vòng đầu, ra đúng 3 lần (chơi khoảng 3 vòng ≈ 30 lượt quay):
+    //   lần 1 — ngay lượt sau khi ô "Chọn 2 người đổi quà" ra (lần đầu tiên của ô đó, trong vòng đầu);
+    //   lần 2 và 3 — khoảng giữa ván: 2 lượt ngẫu nhiên trong lượt 14–20, không ra sát nhau (gap: 3 = giữa 2 lần
+    //   có ít nhất 2 lượt khác), chắc chắn ra đủ trước khi hết lượt 20.
+    // Muốn dời khoảng giữa thì sửa window, ví dụ [12, 22]. Đổi tên ô "Chọn 2 người đổi quà" thì sửa after theo.
+    // Bốc chung danh sách người với 5 ô bốc người nên không gọi lại ai đã được chọn.
+    {
+      title: "Quà từ ông già Noel",
+      desc: "Chúc mừng bạn đã nhận được món quà từ ông già Noel!",
+      rule: { pick: "person" },
+      limit: 3,
+      after: "Chọn 2 người đổi quà",
+      window: [14, 20],
+      gap: 3,
+      pickLabel: "Người nhận quà",
+    },
   ],
 };
 
@@ -153,16 +182,13 @@ export default config;
  * VÒNG QUAY THỬ THÁCH ÔNG GIÀ NOEL — mở ở đường dẫn /santa (ví dụ https://ten-mien.vercel.app/santa).
  * Ván chơi, lịch sử và những gì sửa trong ⚙ của trang này lưu riêng, không ảnh hưởng vòng quay đổi quà ở trang chính.
  *
- * Mọi ô bốc người từ cùng một danh sách: ai đã được gọi tên ở bất kỳ ô nào thì bị loại khỏi danh sách,
- * không bao giờ bị gọi lại nữa (kể cả ở ô khác). Bấm "Quay nhầm? Bỏ lượt này" thì người vừa bốc được trả lại.
+ * Trang này không bốc tên: quay trúng ô nào thì thẻ kết quả chỉ hiện tên ô đó, MC tự gọi người lên chơi.
  *
- *   id:          mã riêng của ô (cần khi nhiều ô trùng tên), dùng để nhớ ô nào đã ra.
- *   rule.count:  số người bốc cùng lúc.
- *   limit:       số lần tối đa vòng quay được dừng ở ô đó. Trúng đủ số lần thì ô bị làm mờ "HẾT LƯỢT"
- *                và vòng quay không bao giờ dừng ở đó nữa.
- *                Ô quà: 4 lần → tối đa 4 người nhận quà. Mỗi ô trò chơi: 1 lần.
- *                Ô không có limit thì quay vào bao nhiêu lần cũng được, tới khi không còn đủ người.
- *   pickLabel:   nhãn trên tên được bốc (mặc định: "Người được gọi tên").
+ *   id:     mã riêng của ô (cần khi nhiều ô trùng tên), dùng để nhớ ô nào đã ra.
+ *   limit:  số lần tối đa vòng quay được dừng ở ô đó. Trúng đủ số lần thì ô bị làm mờ "HẾT LƯỢT"
+ *           và vòng quay không bao giờ dừng ở đó nữa.
+ *           Ô quà: 4 lần. Mỗi ô trò chơi: 1 lần.
+ *   desc:   ghi chú luật cho MC, chỉ hiện trong ⚙.
  *
  * Ngẫu nhiên hoàn toàn (firstRound: false — không có "vòng đầu mỗi ô ra 1 lần trước" như trang chính):
  * mỗi lượt như rút 1 lá thăm trong các lá còn lại — 4 lá quà + 4 lá trò chơi. Ô quà còn 4 lượt thì dễ trúng gấp 4 lần
@@ -174,11 +200,10 @@ export const santa = {
   pageTitle: "Vòng Quay Ông Già Noel · Secomus × BOGOS",
   merry: "Merry Christmas 2026",
   title: "Vòng Quay Ông Già Noel",
-  subtitle: "Quay một vòng — xem Ông già Noel gọi tên ai!",
-  showPeopleLeft: true, // khung bên phải hiện số người chưa được gọi tên
+  subtitle: "Quay một vòng — xem Ông già Noel có gì cho bạn!",
   firstRound: false, // ngẫu nhiên hoàn toàn, xem chú thích ở trên
 
-  // cùng 50 người với trang chính (sửa riêng được trong ⚙ của trang /santa)
+  // không ô nào bốc người, nhưng vẫn giữ danh sách cho đủ dữ liệu (⚙ của trang này không hiện ô nhập danh sách)
   players: config.players,
   hometowns: [],
 
@@ -187,36 +212,30 @@ export const santa = {
       id: "qua",
       title: "Quà từ ông già Noel",
       desc: "Chúc mừng bạn đã nhận được món quà từ ông già Noel!",
-      rule: { pick: "person" },
       limit: 4,
-      pickLabel: "Người nhận quà",
     },
     {
       id: "ho-ho-ho",
       title: "Santa Ho Ho Ho",
-      desc: "Bắt chước tiếng cười và biểu cảm của ông già Noel. Mọi người vote ai diễn giống hoặc hài hước nhất thì được nhận quà.",
-      rule: { pick: "person", count: 3 },
+      desc: "Bốc 3 người, bắt chước tiếng cười và biểu cảm của ông già Noel. Mọi người vote ai diễn giống hoặc hài hước nhất thì được nhận quà.",
       limit: 1,
     },
     {
       id: "dau-mat",
       title: "Đấu mắt",
-      desc: "Được làm biểu cảm để chọc cười đối phương nhưng không được chạm vào nhau. Ai cười trước thì thua.",
-      rule: { pick: "person", count: 2 },
+      desc: "Bốc 2 người, được làm biểu cảm để chọc cười đối phương nhưng không được chạm vào nhau. Ai cười trước thì thua.",
       limit: 1,
     },
     {
       id: "santa-says",
       title: "Santa says",
-      desc: "Làm theo yêu cầu của MC (kiểu “Tôi cần, tôi cần!” – “Cần gì, cần gì?”). Ai lấy nhanh nhất được tính điểm.",
-      rule: { pick: "person", count: 3 },
+      desc: "Bốc 3 người, làm theo yêu cầu của MC (kiểu “Tôi cần, tôi cần!” – “Cần gì, cần gì?”). Ai lấy nhanh nhất được tính điểm.",
       limit: 1,
     },
     {
       id: "doc-nhanh",
       title: "Đọc nhanh không vấp",
-      desc: "Mỗi người đọc nhanh 1 đoạn. Ai đọc nhanh nhất và không vấp thì được nhận quà.",
-      rule: { pick: "person", count: 3 },
+      desc: "Bốc 3 người, mỗi người đọc nhanh 1 đoạn. Ai đọc nhanh nhất và không vấp thì được nhận quà.",
       limit: 1,
     },
   ],

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   activeRule,
+  afterIndex,
   cleanList,
   availability,
   candidates,
@@ -13,10 +14,19 @@ import {
   parseList,
   poolSummary,
   randomIndex,
+  recordSpin,
   ruleLabel,
+  sanitizeAfter,
   sanitizeRule,
+  sanitizeWindow,
   spinPool,
+  spinsDone,
   SEEN,
+  undoSpin,
+  windowOdds,
+  REDO,
+  AVOID,
+  hitCount,
   validUsed,
 } from "./game.js";
 import config from "../config.js";
@@ -257,21 +267,25 @@ test("bỏ lượt (trả used về như trước) thì ô vừa trúng lại th
   assert.equal(firstRoundLeft(TASKS, availability(TASKS, lists, r.used), r.used).includes(r.i), false);
 });
 
-test("bộ ô trong config: 5 ô bốc 1 người dùng chung danh sách, cả ván không ai bị gọi tên 2 lần", () => {
+test("bộ ô trong config: 5 ô bốc 1 người + ô quà dùng chung danh sách, cả ván không ai bị gọi tên 2 lần", () => {
   const tasks = config.tasks;
   const l = { players: cleanList(config.players), hometowns: cleanList(config.hometowns) };
-  const personCells = tasks.map((t, i) => (t.rule?.pick === "person" ? i : -1)).filter((i) => i >= 0);
+  const personCells = tasks.map((t, i) => (t.rule?.pick === "person" && !t.limit ? i : -1)).filter((i) => i >= 0);
+  const gift = tasks.findIndex((t) => t.title === "Quà từ ông già Noel");
   assert.equal(personCells.length, 5);
-  assert.equal(ruleLabel(tasks, personCells[0]), `Bốc 1 người · chung lượt với ô ${personCells.slice(1).map((i) => i + 1).join(", ")}`);
+  assert.equal(gift, 9, "ô quà là ô số 10");
+  const others = [...personCells.slice(1), gift].map((i) => i + 1).join(", ");
+  assert.equal(ruleLabel(tasks, personCells[0]), `Bốc 1 người · chung lượt với ô ${others}`);
   let used = {};
   const called = [];
   for (let k = 0; k < l.players.length; k++) {
-    const d = draw(tasks[personCells[k % 5]], l, used);
+    const i = k < 2 ? gift : personCells[k % 5]; // ô quà ra 2 lần, còn lại chia cho 5 ô bốc người
+    const d = draw(tasks[i], l, used);
     called.push(d.value);
-    used = d.used;
+    used = recordSpin(d.used, tasks[i]);
   }
   assert.equal(new Set(called).size, l.players.length);
-  for (const i of personCells) assert.equal(isExhausted(tasks[i], l, used), true);
+  for (const i of [...personCells, gift]) assert.equal(isExhausted(tasks[i], l, used), true);
 });
 
 test("danh sách quê trong config: 9 quê, không trùng, không có Hà Nội", () => {
@@ -279,4 +293,279 @@ test("danh sách quê trong config: 9 quê, không trùng, không có Hà Nội"
   assert.equal(towns.length, 9);
   assert.ok(!towns.includes("Hà Nội"));
   assert.equal(towns.length, config.hometowns.length);
+});
+
+// một lượt quay ở trang chính, đúng như App: spinPool theo config, bốc, recordSpin
+const MAIN_LISTS = { players: cleanList(config.players), hometowns: cleanList(config.hometowns) };
+const MAIN_OPTS = { order: config.firstRoundOrder };
+const GIFT_TITLE = "Quà từ ông già Noel";
+function mainSpin(used, tasks = config.tasks, l = MAIN_LISTS) {
+  const pool = spinPool(tasks, availability(tasks, l, used), used, MAIN_OPTS);
+  if (!pool.length) return null;
+  const i = pool[randomIndex(pool.length)];
+  const d = draw(tasks[i], l, used);
+  return { i, pool, used: recordSpin(d ? d.used : used, tasks[i]) };
+}
+
+const TRIGGER = "Chọn 2 người đổi quà";
+
+test("trang chính: vòng đầu Truyền quà → Ông già Noel đổi quà → Mở quà cùng quê → Đổi quà tháng sinh → 5 ô bốc người; ô quà chen vào ngay sau Chọn 2 người đổi quà", () => {
+  const tasks = config.tasks;
+  const personTitles = tasks.filter((t) => t.rule?.pick === "person" && !t.limit).map((t) => t.title).sort();
+  const fifth = new Set();
+  const giftAt = new Set();
+  for (let game = 0; game < 300; game++) {
+    let used = {};
+    const order = [];
+    for (let k = 0; k < 10; k++) {
+      const r = mainSpin(used);
+      used = r.used;
+      order.push(tasks[r.i].title);
+    }
+    const g = order.indexOf(GIFT_TITLE);
+    assert.ok(g > 0, "ô quà ra lần đầu trong 10 lượt đầu");
+    assert.equal(order[g - 1], TRIGGER, "ô quà ra ngay lượt sau Chọn 2 người đổi quà");
+    assert.equal(order.lastIndexOf(GIFT_TITLE), g, "10 lượt đầu chỉ có 1 lần ô quà");
+    const round = order.filter((t) => t !== GIFT_TITLE); // 9 lượt của vòng đầu
+    assert.deepEqual(round.slice(0, 4), ["Truyền quà", "Ông già Noel đổi quà", "Mở quà cùng quê", "Đổi quà tháng sinh"]);
+    assert.deepEqual(round.slice(4).sort(), personTitles, "sau 4 ô định sẵn là đủ 5 ô bốc người");
+    fifth.add(round[4]);
+    giftAt.add(g + 1);
+  }
+  assert.ok(fifth.size > 1, "5 ô bốc người ra theo thứ tự ngẫu nhiên");
+  // Chọn 2 người đổi quà ra ở lượt 5–9 (ngẫu nhiên) → ô quà ở lượt 6–10
+  assert.deepEqual([...giftAt].sort((a, b) => a - b), [6, 7, 8, 9, 10]);
+});
+
+test("trang chính: ô 10 Quà từ ông già Noel ra đúng 3 lần — lần 2 và 3 ngẫu nhiên trong lượt 14–20, không sát nhau", () => {
+  const tasks = config.tasks;
+  const gift = tasks.findIndex((t) => t.title === GIFT_TITLE);
+  assert.equal(tasks[gift].after, TRIGGER);
+  assert.deepEqual(sanitizeWindow(tasks[gift].window), [14, 20]);
+  assert.equal(tasks[gift].gap, 3);
+  assert.equal(tasks[gift].limit, 3);
+  const games = 3000;
+  const at = Array(21).fill(0);
+  const pairs = new Set();
+  for (let game = 0; game < games; game++) {
+    let used = {};
+    const order = [];
+    for (let spin = 1; spin <= 30; spin++) {
+      const r = mainSpin(used);
+      used = r.used;
+      order.push(tasks[r.i].title);
+      if (spin === 20) assert.equal(availability(tasks, MAIN_LISTS, used)[gift], false, "hết lượt 20 thì ô quà bị làm mờ");
+    }
+    const hits = order.flatMap((t, k) => (t === GIFT_TITLE ? [k + 1] : []));
+    assert.equal(hits.length, 3, `ván ${game}: ô quà ra ${hits.length} lần (${hits})`);
+    assert.equal(order[hits[0] - 2], TRIGGER, "lần 1 ngay sau Chọn 2 người đổi quà");
+    assert.ok(hits[0] <= 10, `lần 1 ở lượt ${hits[0]} (vòng đầu)`);
+    for (const s of hits.slice(1)) {
+      assert.ok(s >= 14 && s <= 20, `ô quà ra ở lượt ${s}`);
+      at[s]++;
+    }
+    assert.ok(hits[2] - hits[1] >= 3, `giữa lần 2 và 3 phải có ít nhất 2 lượt khác: ${hits}`);
+    pairs.add(hits.slice(1).join("-"));
+  }
+  // mọi lượt 14–20 đều có thể ra quà
+  for (let s = 14; s <= 20; s++) assert.ok(at[s] / games > 0.12, `lượt ${s}: ô quà ở ${((at[s] / games) * 100).toFixed(1)}% số ván`);
+  // 10 cặp: 14-17, 14-18, 14-19, 14-20, 15-18, 15-19, 15-20, 16-19, 16-20, 17-20 — cặp nào cũng có thể xảy ra
+  assert.equal(pairs.size, 10, [...pairs].sort().join(" "));
+});
+
+test("windowOdds: mọi cách xếp các lần trong khoảng (cách nhau ít nhất gap lượt) có khả năng như nhau", () => {
+  assert.deepEqual(windowOdds(1, 5), { num: 1, den: 5 });
+  assert.deepEqual(windowOdds(2, 10), { num: 8, den: 36 });
+  assert.deepEqual(windowOdds(2, 4), { num: 2, den: 3 });
+  assert.deepEqual(windowOdds(2, 3), { num: 1, den: 1 }, "2 lần trong 3 lượt: lượt đầu và lượt cuối");
+  assert.deepEqual(windowOdds(2, 7, Infinity, 3), { num: 4, den: 10 }, "lượt 14 trong khoảng 14–20, gap 3");
+  assert.deepEqual(windowOdds(1, 3, 1), { num: 0, den: 1 }, "vừa ra thì lượt này nghỉ");
+  assert.deepEqual(windowOdds(1, 3, 2, 3), { num: 0, den: 1 }, "gap 3: ra cách đây 2 lượt thì vẫn nghỉ");
+  assert.deepEqual(windowOdds(1, 3, 3, 3), { num: 1, den: 3 });
+  // không còn đủ chỗ để giữ khoảng cách: thà gần nhau còn hơn thiếu lượt
+  assert.deepEqual(windowOdds(1, 1, 1), { num: 1, den: 1 });
+  assert.deepEqual(windowOdds(2, 2), { num: 2, den: 2 });
+  // tính đúng xác suất của từng cách xếp theo windowOdds: cách nào cũng bằng 1 / số cách xếp
+  for (const gap of [1, 2, 3, 4]) {
+    for (let R = 1; R <= 10; R++) {
+      for (let r = 1; R - (r - 1) * (gap - 1) >= r; r++) {
+        const probs = new Map();
+        const walk = (slot, left, since, p, picked) => {
+          if (slot > R) return left === 0 && probs.set(picked.join(","), p);
+          const { num, den } = windowOdds(left, R - slot + 1, since, gap);
+          const q = left ? Math.min(1, num / den) : 0;
+          if (q > 0) walk(slot + 1, left - 1, 1, p * q, [...picked, slot]);
+          if (q < 1) walk(slot + 1, left, since + 1, p * (1 - q), picked);
+        };
+        walk(1, r, Infinity, 1, []);
+        const ways = [...probs.keys()];
+        const spaced = (w) => w.split(",").map(Number).every((x, k, a) => k === 0 || x - a[k - 1] >= gap);
+        assert.ok(ways.every(spaced), `gap=${gap} R=${R} r=${r}`);
+        for (const p of probs.values()) assert.ok(Math.abs(p - 1 / ways.length) < 1e-12, `gap=${gap} R=${R} r=${r}`);
+        const total = [...probs.values()].reduce((a, b) => a + b, 0);
+        assert.ok(Math.abs(total - 1) < 1e-12, `gap=${gap} R=${R} r=${r}: tổng ${total}`);
+      }
+    }
+  }
+});
+
+test("bỏ lượt ở ô có bốc: không trừ lượt, lượt quay lại vào đúng ô cũ và bốc người khác", () => {
+  const tasks = config.tasks;
+  const gift = tasks.findIndex((t) => t.title === GIFT_TITLE);
+  // chơi tới khi ô quà ra lần 2 (trong lượt 14–20)
+  let used = {};
+  let before;
+  let r;
+  do {
+    before = used;
+    r = mainSpin(used);
+    used = r.used;
+  } while (!(r.i === gift && hitCount(used, tasks[gift]) === 2));
+  const spin = spinsDone(used);
+  const name = used.person[used.person.length - 1];
+  assert.equal(hitCount(used, tasks[gift]), 2);
+  // bỏ lượt: như App — used trước lượt đó + dấu quay lại
+  const undone = undoSpin(before, tasks[gift], [name]);
+  assert.equal(hitCount(undone, tasks[gift]), 1, "ô quà không bị trừ lượt");
+  assert.equal(spinsDone(undone), spin - 1, "lượt bị bỏ không tính");
+  assert.ok(!undone.person.includes(name), "người vừa bốc được trả về danh sách");
+  // lượt quay lại: chỉ có ô quà, không bao giờ bốc lại đúng người vừa bỏ
+  assert.deepEqual(spinPool(tasks, availability(tasks, MAIN_LISTS, undone), undone, MAIN_OPTS), [gift]);
+  for (let k = 0; k < 200; k++) assert.notEqual(draw(tasks[gift], MAIN_LISTS, undone).value, name);
+  const again = mainSpin(undone);
+  assert.equal(again.i, gift);
+  assert.equal(hitCount(again.used, tasks[gift]), 2, "quay lại xong mới tính lượt");
+  assert.equal(again.used[REDO], undefined, "quay lại xong thì xoá dấu quay lại");
+  assert.equal(again.used[AVOID], undefined);
+  // lượt sau đó quay bình thường
+  assert.ok(new Set(spinPool(tasks, availability(tasks, MAIN_LISTS, again.used), again.used, MAIN_OPTS)).size > 1);
+});
+
+test("bỏ lượt nhiều lần liền ở cùng ô: tránh hết những người đã bỏ; ô không bốc gì thì quay lại bình thường", () => {
+  const tasks = [{ title: "A", rule: { pick: "person" } }, { title: "B" }, { title: "C" }];
+  const l = { players: ["P1", "P2", "P3", "P4"], hometowns: [] };
+  const all = [true, true, true];
+  let used = undoSpin({}, tasks[0], ["P1"]);
+  used = undoSpin(used, tasks[0], ["P2"]);
+  assert.deepEqual(used[AVOID], ["P1", "P2"]);
+  assert.deepEqual(spinPool(tasks, all, used, { firstRound: false }), [0]);
+  for (let k = 0; k < 50; k++) assert.ok(["P3", "P4"].includes(draw(tasks[0], l, used).value));
+  // tránh hết thì không còn ai: bốc trong cả danh sách còn lại
+  const avoidAll = undoSpin(used, tasks[0], ["P3", "P4"]);
+  assert.ok(draw(tasks[0], l, avoidAll));
+  // ô đã bị xoá / hết lượt: quay bình thường
+  assert.deepEqual(spinPool(tasks, [false, true, true], used, { firstRound: false }), [1, 2]);
+  // ô không bốc gì: bỏ lượt chỉ trả về như trước
+  const plain = { "#hits": ["B"] };
+  assert.equal(undoSpin(plain, tasks[1], []), plain);
+  // dấu quay lại được giữ khi tải lại trang
+  assert.deepEqual(validUsed(JSON.parse(JSON.stringify(used))), used);
+});
+
+test("ô có after: chỉ ra ngay sau ô kích hoạt (kể cả giữa vòng đầu), các lần sau theo window", () => {
+  const tasks = [{ title: "A" }, { title: "B" }, { title: "C" }, { title: "G", limit: 2, after: "B", window: [8, 9] }];
+  const all = [true, true, true, true];
+  const share = (pool, i) => pool.filter((x) => x === i).length / pool.length;
+  assert.deepEqual(firstRoundLeft(tasks, all, {}), [0, 1, 2], "ô có after không thuộc vòng đầu");
+  assert.deepEqual(spinPool(tasks, all, {}), [0, 1, 2]);
+  let used = recordSpin({}, tasks[1]); // lượt 1: B
+  assert.deepEqual(spinPool(tasks, all, used), [3], "B vừa ra → lượt 2 bắt buộc G");
+  used = recordSpin(used, tasks[3]); // lượt 2: G
+  assert.deepEqual(spinPool(tasks, all, used), [0, 2], "vòng đầu chạy tiếp với các ô chưa ra");
+  used = recordSpin(recordSpin(used, tasks[0]), tasks[2]); // lượt 3, 4: A, C → hết vòng đầu
+  assert.deepEqual(spinPool(tasks, all, used), [0, 1, 2], "chưa tới khoảng lượt 8–9 thì G không ra");
+  used = recordSpin(used, tasks[1]); // lượt 5: B ra lại
+  assert.deepEqual(spinPool(tasks, all, used), [0, 1, 2], "G đã ra lần đầu: B ra lại không kéo G ra nữa");
+  used = recordSpin(recordSpin(used, tasks[0]), tasks[0]); // lượt 6, 7
+  assert.equal(share(spinPool(tasks, all, used), 3), 1 / 2, "lượt 8: G còn 1 lần trong 2 lượt");
+  used = recordSpin(used, tasks[0]); // lượt 8
+  assert.deepEqual(spinPool(tasks, all, used), [3], "lượt 9: bắt buộc G");
+  used = recordSpin(used, tasks[3]);
+  assert.equal(isExhausted(tasks[3], lists, used), true);
+
+  // ô kích hoạt không bao giờ ra (bị làm mờ / đổi tên): khoảng 8–9 lo đủ cả 2 lần
+  const noB = [true, false, true, true];
+  const log = (n) => ({ "#hits": Array.from({ length: n }, (_, k) => (k % 2 ? "C" : "A")) });
+  assert.deepEqual(spinPool(tasks, noB, log(6), { firstRound: false }), [0, 2]);
+  assert.deepEqual(spinPool(tasks, noB, log(7), { firstRound: false }), [3]);
+  const renamed = tasks.map((t) => (t.title === "G" ? { ...t, after: "Không có ô này" } : t));
+  assert.deepEqual(spinPool(renamed, all, recordSpin({}, tasks[1])), [0, 2]);
+});
+
+test("sanitizeAfter / afterIndex: tìm ô kích hoạt theo id trước, rồi theo tên", () => {
+  assert.equal(sanitizeAfter("  B "), "B");
+  for (const bad of [undefined, null, "", "   ", 3, ["B"]]) assert.equal(sanitizeAfter(bad), undefined);
+  const tasks = [{ title: "x" }, { id: "x", title: "Một" }, { title: "G", after: "x" }];
+  assert.equal(afterIndex(tasks, tasks[2]), 1);
+  assert.equal(afterIndex(tasks, { after: "Một" }), 1);
+  assert.equal(afterIndex(tasks, { after: "Hai" }), -1);
+  assert.equal(afterIndex(tasks, { title: "y" }), -1);
+});
+
+test("ô có window: chưa tới khoảng thì không ra, không ra liền nhau, cuối khoảng thì bắt buộc ra cho đủ lượt", () => {
+  const tasks = [{ title: "A" }, { title: "B" }, { title: "G", limit: 2, window: [3, 6] }];
+  const all = [true, true, true];
+  const log = (...cells) => ({ "#hits": cells });
+  const opts = { firstRound: false };
+  const share = (pool) => pool.filter((i) => i === 2).length / pool.length;
+  assert.deepEqual(spinPool(tasks, all, {}, opts), [0, 1]); // lượt 1
+  assert.deepEqual(spinPool(tasks, all, log("A"), opts), [0, 1]); // lượt 2
+  // lượt 3: 2 lần không liền nhau trong lượt 3–6 có 3 cách (3-5, 3-6, 4-6) → lượt 3 có G ở 2/3
+  assert.equal(share(spinPool(tasks, all, log("A", "B"), opts)), 2 / 3);
+  // G vừa ra ở lượt 3 → lượt 4 nghỉ, lượt 5 còn 1 lần trong 2 lượt
+  assert.deepEqual(spinPool(tasks, all, log("A", "B", "G"), opts), [0, 1]);
+  assert.equal(share(spinPool(tasks, all, log("A", "B", "G", "A"), opts)), 1 / 2);
+  // lượt 4, G chưa ra lần nào → chỉ còn cách 4-6 → bắt buộc
+  assert.deepEqual(spinPool(tasks, all, log("A", "B", "A"), opts), [2]);
+  // lượt 6, G vừa ra ở lượt 5 nhưng vẫn thiếu 1 lần: thà ra liền nhau còn hơn thiếu lượt
+  assert.deepEqual(spinPool(tasks, all, log("A", "B", "A", "B", "G"), opts), [2]);
+  // ô có window không tính vào vòng đầu
+  assert.deepEqual(firstRoundLeft(tasks, all, {}), [0, 1]);
+});
+
+test("window hợp lệ: [từ, đến] là số nguyên dương, từ ≤ đến", () => {
+  assert.deepEqual(sanitizeWindow([10, 15]), [10, 15]);
+  assert.deepEqual(sanitizeWindow([4, 4]), [4, 4]);
+  for (const bad of [undefined, null, "10-15", [10], [15, 10], [0, 5], [1.5, 3], ["10", "15"], [10, 15, 20]]) {
+    assert.equal(sanitizeWindow(bad), undefined, JSON.stringify(bad));
+  }
+});
+
+test("đếm lượt đã quay: theo nhật ký, ván cũ chưa có nhật ký thì đếm theo các ô đã ra", () => {
+  assert.equal(spinsDone({}), 0);
+  assert.equal(spinsDone({ "#hits": ["A", "A", "B"] }), 3);
+  assert.equal(spinsDone({ [SEEN]: ["A", "B"] }), 2);
+  // ván cũ chưa có nhật ký, ô ra gần nhất là Chọn 2 người đổi quà → lượt tới là ô quà
+  const used = { [SEEN]: ["Truyền quà", TRIGGER] };
+  const gift = config.tasks.findIndex((t) => t.title === GIFT_TITLE);
+  assert.deepEqual(spinPool(config.tasks, availability(config.tasks, MAIN_LISTS, used), used, MAIN_OPTS), [gift]);
+});
+
+test("ruleLabel ô quà trang chính ghi rõ số lần, ô kích hoạt và khoảng lượt", () => {
+  const gift = config.tasks.findIndex((t) => t.title === GIFT_TITLE);
+  assert.equal(
+    ruleLabel(config.tasks, gift),
+    "Bốc 1 người · chung lượt với ô 2, 3, 4, 5, 6 · ô này ra tối đa 3 lần · lần đầu ra ngay sau ô 5 (Chọn 2 người đổi quà)" +
+      " · các lần sau ra ngẫu nhiên trong lượt 14–20, giữa 2 lần có ít nhất 2 lượt khác · không tính vào vòng đầu",
+  );
+  assert.equal(
+    ruleLabel([{ title: "A" }, { title: "G", limit: 2, window: [3, 5] }], 1),
+    "Ô này ra tối đa 2 lần · chỉ ra ngẫu nhiên trong lượt 3–5, không liền nhau · không tính vào vòng đầu",
+  );
+  assert.equal(
+    ruleLabel([{ title: "A" }, { title: "G", window: [3, 5] }], 1),
+    "Chỉ ra ngẫu nhiên trong lượt 3–5 · không tính vào vòng đầu",
+  );
+});
+
+test("firstRoundOrder: ô đã ra, hết lượt hoặc không có trên vòng quay thì bỏ qua; bỏ vòng đầu thì không áp dụng", () => {
+  const tasks = [{ title: "A" }, { title: "B" }, { title: "C" }, { title: "D" }];
+  const all = [true, true, true, true];
+  const order = ["X", "C", "A"];
+  assert.deepEqual(spinPool(tasks, all, {}, { order }), [2]);
+  assert.deepEqual(spinPool(tasks, all, { [SEEN]: ["C"] }, { order }), [0]);
+  assert.deepEqual(spinPool(tasks, [false, true, true, true], { [SEEN]: ["C"] }, { order }), [1, 3]);
+  assert.deepEqual(spinPool(tasks, all, {}, { firstRound: false, order }), [0, 1, 2, 3]);
+  // bỏ lượt (trả used về như trước) thì ô bắt buộc lại là ô duy nhất được chọn
+  assert.deepEqual(spinPool(tasks, all, {}, { order: ["B"] }), [1]);
 });

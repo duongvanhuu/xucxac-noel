@@ -765,7 +765,6 @@ body {
 @keyframes wobble { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-10deg); } 55% { transform: rotate(7deg); } 80% { transform: rotate(-3deg); } }
 .result-kicker { margin: 0; font-size: 13px; letter-spacing: .2em; text-transform: uppercase; color: var(--red); font-weight: 700; }
 .result-title { margin: 4px 0 8px; font-family: var(--display); font-weight: 400; font-size: clamp(36px, 5.4vw, 52px); line-height: 1.15; color: var(--green); }
-.result-desc { margin: 0 auto 24px; max-width: 38ch; font-size: clamp(16px, 1.6vw, 19px); line-height: 1.55; color: #4a3a30; }
 
 .settings { max-width: min(720px, calc(100% - 32px)); }
 .settings form {

@@ -35,8 +35,8 @@ export function Num({ index, total, className = "", bauble = false }) {
   return <span className={cls}>{index + 1}</span>;
 }
 
-const PICK_LABEL = { person: "Người được gọi tên", month: "Tháng sinh", hometown: "Quê" };
-const PICK_MANY = { person: "người được gọi tên", month: "tháng", hometown: "quê" };
+const PICK_LABEL = { person: "Người được chọn", month: "Tháng sinh", hometown: "Quê" };
+const PICK_MANY = { person: "người được chọn", month: "tháng", hometown: "quê" };
 
 /* Kết quả bốc (người / tháng / quê) hiện ngay khi thẻ mở; bốc nhiều người thì mỗi tên một dòng, lần lượt hiện ra */
 function PickValue({ pick }) {
@@ -61,8 +61,9 @@ function PickValue({ pick }) {
   );
 }
 
-/* Quay nhầm: bấm một lần thì hỏi lại ngay trên nút, bấm lần nữa (trong 4 giây) mới bỏ lượt */
-function UndoButton({ onUndo }) {
+/* Bỏ lượt: bấm một lần thì hỏi lại ngay trên nút, bấm lần nữa (trong 4 giây) mới bỏ lượt.
+   Ô có bốc (again): ô không bị trừ lượt, lượt quay lại vào đúng ô này và bốc lại — nhãn nút nói rõ điều đó. */
+function UndoButton({ onUndo, again }) {
   const [asking, setAsking] = useState(false);
   useEffect(() => {
     if (!asking) return undefined;
@@ -75,7 +76,7 @@ function UndoButton({ onUndo }) {
       className={`undo-btn${asking ? " is-asking" : ""}`}
       onClick={() => (asking ? onUndo() : setAsking(true))}
     >
-      {asking ? "Bấm lần nữa để bỏ lượt này" : "Quay nhầm? Bỏ lượt này"}
+      {asking ? "Bấm lần nữa để bỏ lượt này" : again ? "Bỏ lượt này, quay lại để bốc lại" : "Quay nhầm? Bỏ lượt này"}
     </button>
   );
 }
@@ -100,11 +101,11 @@ export function ResultDialog({ result, tasks, onClose, onUndo }) {
               <p className="result-kicker">Ô số {result.index + 1}</p>
               <h2 className="result-title" id="resultTitle">{task.title}</h2>
               {result.pick && <PickValue pick={result.pick} />}
-              {task.desc && <p className="result-desc">{task.desc}</p>}
+              {/* mô tả luật (desc) không hiện trên thẻ: MC tự nói luật, mô tả chỉ là ghi chú trong ⚙ */}
               <form method="dialog">
                 <button className="roll-btn roll-btn--sm" autoFocus>Tiếp tục</button>
               </form>
-              {result.undo && onUndo && <UndoButton key={result.undo.t} onUndo={onUndo} />}
+              {result.undo && onUndo && <UndoButton key={result.undo.t} onUndo={onUndo} again={!!result.undo.again} />}
             </div>
           </div>
           <span className="mitt mitt-l" aria-hidden="true" />
@@ -252,6 +253,8 @@ function SettingsForm({ tasks, lists, used, firstRound, defaults, theme, onTheme
   const townCount = parseList(townsText).length;
   // vòng quay không có ô bốc quê (trang /santa) thì không cần ô nhập danh sách quê
   const showTowns = lists.hometowns.length > 0 || draft.some((t) => t.rule?.pick === "hometown");
+  // không ô nào bốc người (trang /santa chỉ hiện tên ô) thì cũng không cần ô nhập danh sách người chơi
+  const showPlayers = draft.some((t) => t.rule?.pick === "person");
   const lastInput = useRef(null);
   const focusLast = useRef(false);
   const fields = useRef(null);
@@ -294,6 +297,9 @@ function SettingsForm({ tasks, lists, used, firstRound, defaults, theme, onTheme
             desc: t.desc.trim(),
             ...(t.rule ? { rule: t.rule } : {}),
             ...(t.limit ? { limit: t.limit } : {}),
+            ...(t.after ? { after: t.after } : {}),
+            ...(t.window ? { window: t.window } : {}),
+            ...(t.gap ? { gap: t.gap } : {}),
             ...(t.pickLabel ? { pickLabel: t.pickLabel } : {}),
           })),
           players: parseList(playersText),
@@ -359,12 +365,12 @@ function SettingsForm({ tasks, lists, used, firstRound, defaults, theme, onTheme
               <textarea
                 rows={2}
                 maxLength={240}
-                placeholder="Mô tả (không bắt buộc)"
-                aria-label={`Mô tả thử thách ô ${i + 1}`}
+                placeholder="Ghi chú luật cho MC (không hiện trên thẻ kết quả)"
+                aria-label={`Ghi chú luật ô ${i + 1}`}
                 value={t.desc}
                 onChange={(e) => update(i, { desc: e.target.value })}
               />
-              {(t.rule || t.limit) && <p className="s-rule">{ruleLabel(draft, i)}</p>}
+              {(t.rule || t.limit || t.after || t.window) && <p className="s-rule">{ruleLabel(draft, i)}</p>}
             </div>
             <button
               type="button"
@@ -379,17 +385,21 @@ function SettingsForm({ tasks, lists, used, firstRound, defaults, theme, onTheme
           </div>
         ))}
 
-        <label className="settings-section" htmlFor="playersList">
-          Người chơi <span className="s-count">· {playerCount} người</span>
-        </label>
-        <textarea
-          id="playersList"
-          className="s-list s-list--tall"
-          rows={8}
-          placeholder="Mỗi dòng một người"
-          value={playersText}
-          onChange={(e) => setPlayersText(e.target.value)}
-        />
+        {showPlayers && (
+          <>
+            <label className="settings-section" htmlFor="playersList">
+              Người chơi <span className="s-count">· {playerCount} người</span>
+            </label>
+            <textarea
+              id="playersList"
+              className="s-list s-list--tall"
+              rows={8}
+              placeholder="Mỗi dòng một người"
+              value={playersText}
+              onChange={(e) => setPlayersText(e.target.value)}
+            />
+          </>
+        )}
 
         {showTowns && (
           <>

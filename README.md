@@ -17,6 +17,8 @@ npm run preview    # xem thử bản build
 - **Áp dụng cho mọi người:** sửa `src/config.js` (tiêu đề, danh sách ô 2–12 mục, giao diện mặc định) rồi deploy lại.
 - **Sửa nhanh tại chỗ:** bấm ⚙ góc trên phải → sửa ô, thêm/xoá ô, đổi giao diện → Lưu.
   Chỉ lưu trên trình duyệt của máy đang mở (localStorage).
+- **Mô tả luật của ô** (`desc`) chỉ là ghi chú cho MC trong ⚙, không hiện trên thẻ kết quả: thẻ chỉ hiện tên ô và
+  người / tháng / quê được chọn.
 - **Máy yếu bị giật:** ⚙ → **Đồ hoạ** → **Nhẹ (máy yếu)** (tắt bóng đổ, giảm độ nét cảnh 3D, ít tuyết hơn).
   Vẫn giật thì chọn **Siêu nhẹ (máy rất yếu)**: không cảnh 3D (dùng hình vẽ tĩnh), không tuyết rơi, không sao băng,
   đèn và chữ đứng yên; vòng quay, ô trúng loé sáng và pháo giấy vẫn giữ. Mặc định là **Tự động**: máy chạy chậm sẽ tự
@@ -31,55 +33,72 @@ Mỗi ô có thể có `rule` trong `src/config.js` (chỉ sửa ở file này):
 
 | Ô | Khi trúng | Luật |
 | --- | --- | --- |
-| 1. Truyền quà | — | chỉ hiện luật |
+| 1. Truyền quà | — | chỉ hiện tên ô |
 | 2. Chọn quà yêu thích | bốc 1 người | dùng chung danh sách với ô 3–6 |
 | 3. Đổi quà lớn nhất | bốc 1 người | như trên |
 | 4. Đổi quà bé nhất | bốc 1 người | như trên |
 | 5. Chọn 2 người đổi quà | bốc 1 người | như trên |
 | 6. Chỉ định người mở quà | bốc 1 người | như trên |
 | 7. Đổi quà tháng sinh | bốc 1 tháng 1–12 | tháng đã ra thì không lặp lại |
-| 8. Ông già Noel đổi quà | — | chỉ hiện luật |
+| 8. Ông già Noel đổi quà | — | chỉ hiện tên ô |
 | 9. Mở quà cùng quê | bốc 1 quê trong `hometowns` | quê đã ra thì không lặp lại |
+| 10. Quà từ ông già Noel | bốc 1 người (thẻ ghi “Người nhận quà”) | đúng **3 lần**, theo lịch riêng (xem dưới); chung danh sách với ô 2–6 |
 
-- **Ô 2–6:** vòng quay chỉ gọi tên 1 người; người đó chọn ai, có out hay không thì mọi người tự xử lý.
-  5 ô dùng chung một danh sách nên cả ván không ai bị gọi tên 2 lần (người đã out cũng không bị gọi lại).
-- **Vòng đầu:** mỗi ô ra đủ 1 lượt trước (thứ tự ngẫu nhiên), rồi vòng quay mới dừng ngẫu nhiên hoàn toàn — 9 ô thì
-  9 lượt đầu ra đủ 9 ô. Lượt ở vòng đầu vẫn bốc người / tháng / quê và trừ lượt như mọi lượt khác.
+- **Ô 2–6 và ô 10:** vòng quay chỉ gọi tên 1 người; người đó chọn ai, có out hay không thì mọi người tự xử lý.
+  6 ô dùng chung một danh sách nên cả ván không ai bị gọi tên 2 lần (người đã out cũng không bị gọi lại).
+- **Vòng đầu:** mỗi ô ra đủ 1 lượt trước, rồi vòng quay mới dừng ngẫu nhiên hoàn toàn.
+  Thứ tự vòng đầu (`firstRoundOrder` trong `src/config.js`): lượt 1 **Truyền quà** → lượt 2 **Ông già Noel đổi quà** →
+  lượt 3 **Mở quà cùng quê** → lượt 4 **Đổi quà tháng sinh**; tiếp theo là 5 ô bốc người, thứ tự ngẫu nhiên.
+  Lượt ở vòng đầu vẫn bốc người / tháng / quê và trừ lượt như mọi lượt khác.
   Ô đã hết lượt trước khi kịp ra thì bỏ qua. Ô thêm mới hoặc đổi tên giữa ván được tính là chưa ra.
+- **Ô 10 Quà từ ông già Noel** không thuộc vòng đầu và có lịch riêng (tính cho ván khoảng 3 vòng ≈ 30 lượt quay):
+  - lần 1: **ngay lượt sau** khi ô **Chọn 2 người đổi quà** ra (`after` trong `src/config.js`). Ô đó ra ở lượt 5–9
+    nên ô quà chen vào giữa vòng đầu, ở lượt 6–10; vòng đầu chạy tiếp sau đó.
+  - lần 2 và 3: khoảng giữa ván, 2 lượt ngẫu nhiên trong **lượt 14–20** (`window: [14, 20]`), không ra sát nhau:
+    giữa 2 lần có ít nhất 2 lượt khác (`gap: 3`), ví dụ 14 & 17, 15 & 20. Chắc chắn ra đủ trước khi hết lượt 20.
+    Muốn dời khoảng giữa thì sửa `window`, ví dụ `[12, 22]`; muốn xa nhau hơn thì tăng `gap`.
+  - Ngoài các lượt đó, vòng quay không dừng ở ô 10. Đủ 3 lần thì ô bị làm mờ.
+  - Đổi tên ô Chọn 2 người đổi quà thì sửa `after` theo; nếu không, cả 3 lần quà đều rơi vào lượt 14–20.
+  - Lịch đếm theo lượt của ván, nên trước giờ chơi nhớ bấm ⚙ → **Bắt đầu ván mới** để đếm lại từ lượt 1.
 - Ô hết lượt bị làm mờ, đóng dấu “HẾT LƯỢT”, và vòng quay không dừng ở đó nữa.
 - Danh sách 50 người (`players`) và danh sách quê (`hometowns`) nằm trong `src/config.js`; cũng sửa được trong ⚙ (mỗi dòng một tên).
 - ⚙ → **Tình hình ván** cho biết vòng đầu còn ô nào chưa ra, ai / tháng nào / quê nào đã ra; **Bắt đầu ván mới** xoá
   những thứ đó cùng lịch sử quay.
 - Kết quả bốc được lưu trên trình duyệt ngay khi vòng quay dừng, tải lại trang không mất.
-- Quay nhầm: trên thẻ kết quả bấm **Quay nhầm? Bỏ lượt này** (bấm 2 lần để chắc chắn) → lượt đó bị xoá khỏi lịch sử,
-  người / tháng / quê vừa bốc được trả lại danh sách, ô vừa trúng lại tính là chưa ra ở vòng đầu.
+- Bỏ lượt: trên thẻ kết quả bấm nút bỏ lượt (bấm 2 lần để chắc chắn) → lượt đó bị xoá khỏi lịch sử, ô vừa trúng
+  **không bị trừ lượt** (ví dụ ô quà vẫn còn đủ 3 lượt), người / tháng / quê vừa bốc được trả lại danh sách.
+  - Ô có bốc (nút ghi **Bỏ lượt này, quay lại để bốc lại**): lượt quay tiếp theo **dừng đúng ô cũ**, chỉ bốc lại —
+    không bốc lại người / tháng / quê vừa bị bỏ (bỏ nhiều lần liền thì tránh hết những người đã bỏ). Người bị bỏ vẫn
+    còn trong danh sách cho các lượt sau.
+  - Ô không bốc gì (nút ghi **Quay nhầm? Bỏ lượt này**): lượt quay tiếp theo quay bình thường.
 - Chạy kiểm tra logic luật: `npm test`.
 
 ## Vòng quay thứ hai: Thử thách Ông già Noel (`/santa`)
 
 Mở `http://localhost:5173/santa` (bản deploy: `https://<tên-miền>/santa`). Nội dung nằm ở `santa` trong `src/config.js`.
 
-| Ô | Khi trúng |
+Trang này **không bốc tên**: quay trúng ô nào thì thẻ kết quả chỉ hiện tên ô đó, MC tự gọi người lên chơi.
+
+| Ô | Số lượt |
 | --- | --- |
-| 1. Quà từ ông già Noel | bốc 1 người — “Chúc mừng bạn đã nhận được món quà từ ông già Noel!”; tối đa **4 lượt** |
-| 2. Santa Ho Ho Ho | bốc 3 người; **1 lượt** |
-| 3. Đấu mắt | bốc 2 người; **1 lượt** |
-| 4. Santa says | bốc 3 người; **1 lượt** |
-| 5. Đọc nhanh không vấp | bốc 3 người; **1 lượt** |
+| 1. Quà từ ông già Noel | tối đa **4 lượt** |
+| 2. Santa Ho Ho Ho | **1 lượt** |
+| 3. Đấu mắt | **1 lượt** |
+| 4. Santa says | **1 lượt** |
+| 5. Đọc nhanh không vấp | **1 lượt** |
 
 - **Tách riêng khỏi trang chính:** ô, ván chơi, lịch sử và phần sửa trong ⚙ lưu bằng khoá riêng (`xxsanta.*`),
-  chơi trang này không ảnh hưởng ván đổi quà. Danh sách người chơi vẫn là 50 người trong `config.players`.
-- **Ai đã được gọi tên thì bị loại luôn:** cả 5 ô dùng chung một danh sách, người đã ra ở bất kỳ ô nào không bao giờ
-  bị gọi lại. Khung bên phải hiện “Còn N/50 người chưa được gọi tên”; ⚙ → Tình hình ván liệt kê những người đã ra.
+  chơi trang này không ảnh hưởng ván đổi quà.
 - **Mỗi ô ra có hạn:** ô quà có `limit: 4`, mỗi ô trò chơi có `limit: 1`. Ô trúng đủ số lần thì bị làm mờ, đóng dấu
-  “HẾT LƯỢT” và vòng quay không bao giờ dừng ở đó nữa. Cả ván có đúng **8 lượt**. Một ván gọi tên 15 người
-  (4 người nhận quà, 3 + 2 + 3 + 3 người chơi trò chơi).
+  “HẾT LƯỢT” và vòng quay không bao giờ dừng ở đó nữa. Cả ván có đúng **8 lượt**.
 - **Ngẫu nhiên hoàn toàn** (`firstRound: false`, không có vòng đầu như trang chính): mỗi lượt như rút 1 lá thăm trong
   các lá còn lại — 4 lá quà + 4 lá trò chơi. Ô quà còn 4 lượt thì dễ trúng gấp 4 lần một ô trò chơi; lượt nào (kể cả
   lượt cuối) cũng có khoảng 1/2 khả năng ra quà, nên tới lượt cuối vẫn chưa biết trước ô nào.
-- Quay nhầm → **Bỏ lượt này**: người vừa bốc được trả lại danh sách, ô quà vừa trúng được trả lại 1 lượt.
+- Quay nhầm → **Bỏ lượt này**: ô vừa trúng được trả lại 1 lượt.
+- Luật từng trò chơi (bốc mấy người, ai thắng) ghi ở `desc` của ô, chỉ hiện trong ⚙ cho MC đọc.
 - Trường mới trong ô (dùng được ở cả hai trang): `id` (mã riêng, cần khi nhiều ô trùng tên), `rule.count`
-  (số người bốc một lượt), `limit` (số lần tối đa ô được trúng), `pickLabel` (nhãn trên tên được bốc).
+  (số người bốc một lượt), `limit` (số lần tối đa ô được trúng), `pickLabel` (nhãn trên tên được bốc),
+  `after` / `window` (lịch riêng của ô, xem ô 10 trang chính).
 - Thêm đường dẫn mới: khai báo trong `src/games.js` và thêm vào `vercel.json` (để Vercel trả về `index.html`).
 
 ## Phím tắt

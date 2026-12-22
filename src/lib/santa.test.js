@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   availability,
   cellKey,
-  cleanList,
   draw,
   hitCount,
   isExhausted,
@@ -15,6 +14,7 @@ import {
   sanitizeRule,
   spinPool,
   SEEN,
+  undoSpin,
   validUsed,
 } from "./game.js";
 import config, { santa } from "../config.js";
@@ -25,11 +25,12 @@ const lists = { players, hometowns: [] };
 const TASKS = santa.tasks;
 const GIFT = 0; // ô quà ở vị trí 1
 const FIRST_ROUND = santa.firstRound !== false; // như App: trang /santa bỏ vòng đầu
-const pool = (used, tasks = TASKS) => spinPool(tasks, availability(tasks, lists, used), used, FIRST_ROUND);
+const pool = (used, tasks = TASKS) =>
+  spinPool(tasks, availability(tasks, lists, used), used, { firstRound: FIRST_ROUND });
 
 // một lượt quay như trong App: chọn ô trong spinPool, bốc theo luật của ô, ghi lượt quay
 function spinOnce(used, { tasks = TASKS, l = lists, firstRound = FIRST_ROUND } = {}) {
-  const pool = spinPool(tasks, availability(tasks, l, used), used, firstRound);
+  const pool = spinPool(tasks, availability(tasks, l, used), used, { firstRound });
   if (!pool.length) return null;
   const i = pool[randomIndex(pool.length)];
   const d = draw(tasks[i], l, used);
@@ -57,12 +58,21 @@ test("bộ ô trang /santa: 5 ô, ô quà (4 lượt) ở vị trí 1, mỗi ô 
   assert.equal(TASKS[GIFT].desc, "Chúc mừng bạn đã nhận được món quà từ ông già Noel!");
   assert.deepEqual(TASKS.map((t) => t.limit), [4, 1, 1, 1, 1], "ô quà 4 lượt, mỗi ô trò chơi 1 lượt");
   assert.equal(new Set(TASKS.map(cellKey)).size, 5, "mỗi ô một id riêng");
-  assert.deepEqual(TASKS.map((t) => t.rule?.count || 1), [1, 3, 2, 3, 3]);
-  assert.ok(TASKS.every((t) => t.rule?.pick === "person" && !t.rule.pool), "mọi ô dùng chung 1 danh sách người");
+});
+
+test("trang /santa không bốc tên: quay trúng ô nào thì thẻ kết quả chỉ hiện tên ô đó", () => {
+  for (const t of TASKS) {
+    assert.equal(t.rule, undefined, `${t.title}: không có luật bốc`);
+    assert.equal(t.pickLabel, undefined);
+    assert.equal(draw(t, lists, {}), null, `${t.title}: không bốc ai`);
+  }
+  assert.ok(!santa.showPeopleLeft, "khung bên phải không hiện số người chưa được chọn");
+  assert.equal(peopleLeft(TASKS, lists, {}), null);
+  assert.doesNotMatch(santa.subtitle, /gọi tên/);
 });
 
 test("draw bốc đúng count người khác nhau, ghi hết vào danh sách đã ra", () => {
-  const d = draw(TASKS[1], lists, {});
+  const d = draw({ title: "Ba người", rule: { pick: "person", count: 3 } }, lists, {});
   assert.equal(d.values.length, 3);
   assert.equal(new Set(d.values).size, 3);
   assert.deepEqual(d.used.person, d.values);
@@ -71,26 +81,23 @@ test("draw bốc đúng count người khác nhau, ghi hết vào danh sách đ�
 });
 
 test("ô bốc 3 người hết lượt khi chỉ còn 2 người chưa ra; ô bốc 2 người vẫn còn", () => {
+  const three = { title: "Ba", rule: { pick: "person", count: 3 } };
+  const two = { title: "Hai", rule: { pick: "person", count: 2 } };
   const used = { person: players.slice(0, 48) };
-  assert.equal(isExhausted(TASKS[1], lists, used), true);
-  assert.equal(draw(TASKS[1], lists, used), null);
-  assert.equal(isExhausted(TASKS[2], lists, used), false);
-  assert.deepEqual(draw(TASKS[2], lists, used).values.sort(), ["Người 49", "Người 50"]);
+  assert.equal(isExhausted(three, lists, used), true);
+  assert.equal(draw(three, lists, used), null);
+  assert.equal(isExhausted(two, lists, used), false);
+  assert.deepEqual(draw(two, lists, used).values.sort(), ["Người 49", "Người 50"]);
 });
 
-test("ô quà có limit 4: trúng 4 lần (4 người nhận khác nhau) là hết lượt, ô khác vẫn còn", () => {
+test("ô quà có limit 4: trúng 4 lần là hết lượt, ô khác vẫn còn", () => {
   let used = {};
-  const got = [];
   for (let k = 0; k < 4; k++) {
     assert.equal(isExhausted(TASKS[GIFT], lists, used), false);
-    const d = draw(TASKS[GIFT], lists, used);
-    got.push(d.value);
-    used = recordSpin(d.used, TASKS[GIFT]);
+    used = recordSpin(used, TASKS[GIFT]);
   }
-  assert.equal(new Set(got).size, 4);
   assert.equal(hitCount(used, TASKS[GIFT]), 4);
   assert.deepEqual(availability(TASKS, lists, used), [false, true, true, true, true]);
-  assert.equal(draw(TASKS[GIFT], lists, used), null);
 });
 
 // số "lá thăm" của từng ô trong lượt tới
@@ -100,9 +107,9 @@ test("trang /santa rút thăm ngẫu nhiên hoàn toàn: 8 lá (4 lá quà + 1 l
   assert.equal(santa.firstRound, false, "trang /santa không có vòng đầu");
   assert.notEqual(config.firstRound, false, "trang chính vẫn giữ vòng đầu");
   assert.deepEqual(tickets({}), [4, 1, 1, 1, 1]);
-  let used = recordSpin(draw(TASKS[GIFT], lists, {}).used, TASKS[GIFT]);
+  let used = recordSpin({}, TASKS[GIFT]);
   assert.deepEqual(tickets(used), [3, 1, 1, 1, 1]);
-  used = recordSpin(draw(TASKS[2], lists, used).used, TASKS[2]);
+  used = recordSpin(used, TASKS[2]);
   assert.deepEqual(tickets(used), [3, 1, 0, 1, 1]);
 });
 
@@ -138,16 +145,14 @@ test("ô trùng tên nhưng khác id: vòng đầu tính riêng từng ô", () =
   assert.deepEqual(availability(tasks, lists, used), [false, false, true]);
 });
 
-test("cả ván: đúng 8 lượt, quà 4 lần, mỗi ô trò chơi đúng 1 lần, không ai bị gọi tên 2 lần", () => {
+test("cả ván: đúng 8 lượt, quà 4 lần, mỗi ô trò chơi đúng 1 lần, không lượt nào bốc tên", () => {
   for (let game = 0; game < 500; game++) {
     const { used, spins } = playToEnd();
     assert.equal(spins.length, 8);
     const times = TASKS.map((_, i) => spins.filter((s) => s.i === i).length);
     assert.deepEqual(times, [4, 1, 1, 1, 1]);
-    const called = spins.flatMap((s) => s.d.values);
-    assert.equal(called.length, 15, "4 người nhận quà + 3 + 2 + 3 + 3 người chơi");
-    assert.equal(new Set(called).size, called.length, "không ai bị gọi lại");
-    assert.deepEqual(used.person, called);
+    assert.ok(spins.every((s) => s.d === null), "thẻ kết quả chỉ có tên ô");
+    assert.equal(used.person, undefined);
     assert.ok(availability(TASKS, lists, used).every((a) => a === false), "hết ván thì mọi ô mờ");
     assert.deepEqual(pool(used), []);
   }
@@ -167,14 +172,18 @@ test("ô đã hết lượt không bao giờ được quay vào nữa", () => {
   }
 });
 
-test("bỏ lượt (trả used về như trước): người vừa bốc được trả lại, ô quà lấy lại lượt", () => {
+test("bỏ lượt (trả used về như trước): ô quà lấy lại lượt", () => {
   const before = { "#hits": ["qua", "qua", "qua"] };
-  const d = draw(TASKS[GIFT], lists, before);
-  const after = recordSpin(d.used, TASKS[GIFT]);
+  const after = recordSpin(before, TASKS[GIFT]);
   assert.equal(isExhausted(TASKS[GIFT], lists, after), true);
   assert.equal(isExhausted(TASKS[GIFT], lists, before), false);
-  assert.equal(peopleLeft(TASKS, lists, before).left, 50);
-  assert.equal(peopleLeft(TASKS, lists, after).left, 49);
+});
+
+test("trang /santa: bỏ lượt thì quay lại ngẫu nhiên như thường (không bốc tên nên không ép vào ô cũ)", () => {
+  const before = recordSpin({}, TASKS[GIFT]);
+  const undone = undoSpin(before, TASKS[2], []);
+  assert.equal(undone, before);
+  assert.deepEqual(tickets(undone), [3, 1, 1, 1, 1]);
 });
 
 test("số lần trúng của ô có limit được giữ khi đọc lại từ bộ nhớ trình duyệt", () => {
@@ -184,9 +193,13 @@ test("số lần trúng của ô có limit được giữ khi đọc lại từ 
   assert.equal(hitCount(used, TASKS[GIFT]), 2);
 });
 
-test("recordSpin không đếm lần trúng cho ô không có limit (ván đổi quà ở trang chính giữ nguyên dữ liệu cũ)", () => {
-  const used = recordSpin({}, config.tasks[0]);
-  assert.deepEqual(used, { [SEEN]: [config.tasks[0].title] });
+test("recordSpin ghi mọi lượt vào nhật ký (kể cả ô không có limit), ván cũ chưa có nhật ký thì nối tiếp vòng đầu", () => {
+  const [a, b] = config.tasks;
+  const used = recordSpin({}, a);
+  assert.deepEqual(used, { [SEEN]: [a.title], "#hits": [a.title] });
+  assert.deepEqual(recordSpin(used, a), { [SEEN]: [a.title], "#hits": [a.title, a.title] });
+  // ván cũ (trước khi có nhật ký) đã quay 1 lượt vào ô a: lượt mới được tính là lượt 2
+  assert.deepEqual(recordSpin({ [SEEN]: [a.title] }, b)["#hits"], [a.title, b.title]);
 });
 
 test("sanitizeRule giữ count > 1, bỏ count hỏng", () => {
@@ -197,9 +210,14 @@ test("sanitizeRule giữ count > 1, bỏ count hỏng", () => {
 });
 
 test("ruleLabel ghi số người bốc và số lần tối đa của ô", () => {
-  assert.equal(ruleLabel(TASKS, 0), "Bốc 1 người · chung lượt với ô 2, 3, 4, 5 · ô này ra tối đa 4 lần");
-  assert.equal(ruleLabel(TASKS, 1), "Bốc 3 người · chung lượt với ô 1, 3, 4, 5 · ô này ra tối đa 1 lần");
-  assert.equal(ruleLabel([{ title: "A", limit: 2 }, { title: "B" }], 0), "Ô này ra tối đa 2 lần");
+  assert.equal(ruleLabel(TASKS, 0), "Ô này ra tối đa 4 lần");
+  assert.equal(ruleLabel(TASKS, 1), "Ô này ra tối đa 1 lần");
+  const tasks = [
+    { title: "Quà", rule: { pick: "person" }, limit: 4 },
+    { title: "Ba", rule: { pick: "person", count: 3 }, limit: 1 },
+  ];
+  assert.equal(ruleLabel(tasks, 0), "Bốc 1 người · chung lượt với ô 2 · ô này ra tối đa 4 lần");
+  assert.equal(ruleLabel(tasks, 1), "Bốc 3 người · chung lượt với ô 1 · ô này ra tối đa 1 lần");
 });
 
 test("limitSummary: ô quà đã ra mấy / 4 lượt, mỗi ô trò chơi mấy / 1 lượt", () => {
@@ -217,12 +235,8 @@ test("limitSummary: ô quà đã ra mấy / 4 lượt, mỗi ô trò chơi mấy
 
 test("peopleLeft: null khi không có ô bốc người", () => {
   assert.equal(peopleLeft([{ title: "A" }], lists, {}), null);
-  assert.deepEqual(peopleLeft(TASKS, lists, { person: ["Người 1", "Người 2"] }), { left: 48, total: 50 });
-});
-
-test("trang /santa dùng cùng 50 người với trang chính", () => {
-  assert.equal(cleanList(santa.players).length, 50);
-  assert.deepEqual(santa.players, config.players);
+  const tasks = [{ title: "A", rule: { pick: "person", count: 3 } }];
+  assert.deepEqual(peopleLeft(tasks, lists, { person: ["Người 1", "Người 2"] }), { left: 48, total: 50 });
 });
 
 test("gameForPath chọn vòng quay theo đường dẫn, khoá lưu trình duyệt không trùng nhau", () => {

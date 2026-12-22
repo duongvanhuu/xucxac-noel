@@ -11,7 +11,11 @@ import {
   recordSpin,
   sanitizeLimit,
   sanitizeRule,
+  sanitizeAfter,
+  sanitizeGap,
+  sanitizeWindow,
   spinPool,
+  undoSpin,
   validUsed,
 } from "./lib/game.js";
 import { reduceMotion, useStoredState } from "./lib/hooks.js";
@@ -26,12 +30,16 @@ import ResultsPanel from "./components/ResultsPanel.jsx";
 import Wheel from "./components/Wheel.jsx";
 
 const HISTORY_MAX = 100;
-// ô = { id?, title, desc, rule?, limit?, pickLabel? } — rule là luật bốc người / tháng / quê, limit là số lần ô
-// được trúng (xem src/config.js); id là mã riêng của ô khi nhiều ô trùng tên; pickLabel là nhãn trên tên được bốc
+// ô = { id?, title, desc, rule?, limit?, window?, pickLabel? } — rule là luật bốc người / tháng / quê, limit là số
+// lần ô được trúng, window là khoảng lượt ô được ra (xem src/config.js); id là mã riêng của ô khi nhiều ô trùng tên;
+// pickLabel là nhãn trên tên được bốc
 const text = (v) => (typeof v === "string" && v.trim() ? v.trim() : "");
 const cleanTask = (t, i) => {
   const rule = sanitizeRule(t?.rule);
   const limit = sanitizeLimit(t?.limit);
+  const window = sanitizeWindow(t?.window);
+  const gap = sanitizeGap(t?.gap);
+  const after = sanitizeAfter(t?.after);
   const id = text(t?.id);
   const pickLabel = text(t?.pickLabel);
   return {
@@ -40,6 +48,9 @@ const cleanTask = (t, i) => {
     desc: String(t?.desc || ""),
     ...(rule ? { rule } : {}),
     ...(limit ? { limit } : {}),
+    ...(after ? { after } : {}),
+    ...(window ? { window } : {}),
+    ...(gap ? { gap } : {}),
     ...(pickLabel ? { pickLabel } : {}),
   };
 };
@@ -155,9 +166,14 @@ const Holly = ({ flip }) => (
 
 // khoá cũ không còn dùng. Đổi sang bộ 9 ô (12/2026): ô, quê, ván chơi và lịch sử theo bộ ô cũ bỏ hết.
 // Trang /santa đổi từ 8 ô sang 5 ô: bỏ ô, ván chơi, lịch sử của bản 8 ô; rồi mỗi ô trò chơi chỉ ra 1 lần: bỏ bản .v2.
+// Trang chính thêm ô 10 "Quà từ ông già Noel": bỏ bộ ô .v3 (ván chơi, lịch sử giữ nguyên).
 const OLD_KEYS = [
   "xxnoel.theme",
   "xxnoel.tasks.v2",
+  "xxnoel.tasks.v3",
+  "xxnoel.tasks.v4",
+  "xxnoel.tasks.v5",
+  "xxnoel.tasks.v6",
   "xxnoel.hometowns.v1",
   "xxnoel.game.v1",
   "xxnoel.history.v1",
@@ -167,6 +183,9 @@ const OLD_KEYS = [
   "xxsanta.tasks.v2",
   "xxsanta.game.v2",
   "xxsanta.history.v2",
+  "xxsanta.tasks.v3",
+  "xxsanta.game.v3",
+  "xxsanta.history.v3",
 ];
 
 /*
@@ -265,12 +284,17 @@ export default function App({ game, onSwitchGame }) {
     [storedPlayers, storedTowns, defaults]
   );
   const available = useMemo(() => availability(tasks, lists, used), [tasks, lists, used]);
-  // vòng đầu: mọi ô ra đủ 1 lượt rồi mới quay ngẫu nhiên hoàn toàn. Trang /santa (firstRound: false) bỏ vòng đầu:
-  // mỗi lượt rút 1 lá thăm trong các lượt còn lại của các ô (xem spinPool trong lib/game.js)
+  // vòng đầu: mọi ô ra đủ 1 lượt rồi mới quay ngẫu nhiên hoàn toàn; các ô trong firstRoundOrder ra trước, đúng thứ tự.
+  // Trang /santa (firstRound: false) bỏ vòng đầu: mỗi lượt rút 1 lá thăm trong các lượt còn lại của các ô
+  // (xem spinPool trong lib/game.js). Tính lại mỗi lần vẽ: nút chuyển vòng quay đổi `game` mà không dựng lại App.
   const firstRound = conf.firstRound !== false;
-  const pool = useMemo(() => spinPool(tasks, available, used, firstRound), [tasks, available, used, firstRound]);
+  const order = conf.firstRoundOrder;
+  const pool = useMemo(
+    () => spinPool(tasks, available, used, { firstRound, order }),
+    [tasks, available, used, firstRound, order]
+  );
   const anyLeft = available.some(Boolean);
-  // trang /santa: khung bên phải hiện còn bao nhiêu người chưa được gọi tên (người đã gọi bị loại khỏi danh sách)
+  // trang /santa: khung bên phải hiện còn bao nhiêu người chưa được chọn (người đã chọn bị loại khỏi danh sách)
   const people = conf.showPeopleLeft ? peopleLeft(tasks, lists, used) : null;
   const canSpin = !result && !revealing && !dialog && anyLeft;
 
@@ -286,9 +310,10 @@ export default function App({ game, onSwitchGame }) {
       setUsed(recordSpin(d ? d.used : used, task));
       const t = Date.now();
       setHistory((h) => [{ n: index + 1, title: task.title, ...(d ? { pick: d.display } : {}), t }, ...h].slice(0, HISTORY_MAX));
-      // đủ để bỏ lượt nếu quay nhầm: trả lại danh sách "đã ra" (cả ô đã ra ở vòng đầu) như trước lượt này và xoá dòng lịch sử
-      const undo = { used, t };
-      setAnnounce(`Dừng ở ô số ${index + 1}: ${task.title}.${d ? ` Kết quả: ${d.display}.` : ""} ${task.desc}`);
+      // đủ để bỏ lượt: trả lại danh sách "đã ra" (cả ô đã ra ở vòng đầu, số lần trúng) như trước lượt này, xoá dòng
+      // lịch sử; ô có bốc thì lượt quay lại vào đúng ô này và bốc giá trị khác (undoSpin trong lib/game.js)
+      const undo = { used: undoSpin(used, task, d ? d.values : []), t, again: d ? task.title : null };
+      setAnnounce(`Dừng ở ô số ${index + 1}: ${task.title}.${d ? ` Kết quả: ${d.display}.` : ""}`);
       setRevealing(true);
       setSpinning(false);
       snow.current?.celebrate(geo);
@@ -306,13 +331,16 @@ export default function App({ game, onSwitchGame }) {
     [tasks, lists, used, setHistory, setUsed]
   );
 
-  // quay nhầm: bỏ lượt vừa rồi — người / tháng / quê vừa bốc được trả lại danh sách, lịch sử xoá dòng đó
+  // bỏ lượt vừa rồi: ô không bị trừ lượt, người / tháng / quê vừa bốc được trả lại danh sách, lịch sử xoá dòng đó;
+  // ô có bốc thì lượt quay tiếp theo vào lại đúng ô đó, chỉ bốc lại
   const undoResult = useCallback(() => {
     const undo = result?.undo;
     if (!undo) return;
     setUsed(undo.used);
     setHistory((h) => h.filter((x) => x.t !== undo.t));
-    setAnnounce("Đã bỏ lượt quay vừa rồi.");
+    setAnnounce(
+      undo.again ? `Đã bỏ lượt vừa rồi. Lượt quay lại sẽ vào ô ${undo.again} và bốc lại.` : "Đã bỏ lượt quay vừa rồi."
+    );
     wheel.current?.clearWin();
     setResult(null);
   }, [result, setUsed, setHistory]);

@@ -3,7 +3,7 @@ import { colorIndex } from "./Wheel.jsx";
 const fmtTime = (ts) => new Date(ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 
 /* Khung nhỏ bên phải: các kết quả đã quay, mới nhất ở trên cùng.
-   people = { left, total } (trang /santa): còn bao nhiêu người chưa được gọi tên */
+   people = { left, total } (trang /santa): còn bao nhiêu người chưa được chọn */
 export default function ResultsPanel({ history, tasks, people }) {
   const n = tasks.length;
   return (
@@ -14,7 +14,7 @@ export default function ResultsPanel({ history, tasks, people }) {
       </div>
       {people && (
         <p className="results-left">
-          Còn <b>{people.left}</b>/{people.total} người chưa được gọi tên
+          Còn <b>{people.left}</b>/{people.total} người chưa được chọn
         </p>
       )}
       {history.length === 0 ? (
