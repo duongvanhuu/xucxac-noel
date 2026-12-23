@@ -14,9 +14,9 @@ export const MAIN = {
   conf: config,
   switchLabel: "Vòng đổi quà", // chữ trên nút chuyển sang vòng quay này (ở thanh công cụ của trang kia)
   // giữ nguyên các khoá cũ: máy đang chơi dở ván đổi quà không bị mất gì.
-  // tasks .v7: ô 10 "Quà từ ông già Noel" ra 3 lần (lần 2, 3 trong lượt 14–20) — máy từng mở bản trước cũng nhận bộ ô mới
+  // tasks .v8: ô 10 "Quà từ ông già Noel" ra đúng ở lượt 5, 13, 19 — máy từng mở bản trước cũng nhận bộ ô mới
   keys: {
-    tasks: "xxnoel.tasks.v7",
+    tasks: "xxnoel.tasks.v8",
     players: "xxnoel.players.v1",
     towns: "xxnoel.hometowns.v2",
     game: "xxnoel.game.v2",

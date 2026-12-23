@@ -14,15 +14,16 @@
  * Ô không có rule: không bốc gì, thẻ kết quả chỉ hiện tên ô.
  *
  * limit (không bắt buộc): ô này ra tối đa N lần, hết thì làm mờ.
+ * turns: [lượt, lượt…] (không bắt buộc): ô chỉ ra ở đúng các lượt này của ván (đếm từ lượt 1), và chắc chắn ra.
  * after: "tên ô khác" (không bắt buộc): lần đầu tiên ô này ra là ngay lượt sau khi ô kia ra.
  * window: [từ, đến] (không bắt buộc, đi cùng limit): các lần (còn lại) của ô chỉ ra trong khoảng lượt đó,
- *   đủ `limit` lần, rơi vào lượt ngẫu nhiên trong khoảng. Ô có after / window không tính vào vòng đầu.
+ *   đủ `limit` lần, rơi vào lượt ngẫu nhiên trong khoảng. Ô có turns / after / window không tính vào vòng đầu.
  * gap (đi cùng window): 2 lần trúng cách nhau ít nhất gap lượt. Mặc định 2 = không liền nhau; 3 = có ít nhất 2 lượt khác xen giữa.
  *
  * Vòng đầu (áp dụng cho mọi ô): mỗi ô ra đủ 1 lượt trước, rồi vòng quay mới dừng ngẫu nhiên hoàn toàn.
  * Ví dụ 6 ô → 6 lượt đầu ra đủ 6 ô. Lượt ở vòng đầu vẫn bốc và trừ lượt theo rule của ô như bình thường.
  * firstRoundOrder: các ô ra trước ở vòng đầu, đúng thứ tự này (ghi đúng tên ô); các ô còn lại của vòng đầu ra sau,
- * thứ tự ngẫu nhiên. Đổi tên ô thì sửa tên ở đây theo. Để [] = cả vòng đầu thứ tự ngẫu nhiên.
+ * thứ tự ngẫu nhiên. Ghi một ô 2 lần thì ô đó ra 2 lần. Đổi tên ô thì sửa tên ở đây theo. Để [] = cả vòng đầu thứ tự ngẫu nhiên.
  */
 const config = {
   merry: "Merry Christmas 2026",
@@ -107,9 +108,12 @@ const config = {
     "Thanh Hóa", // 1
   ],
 
-  // vòng đầu: lượt 1 Truyền quà → lượt 2 Ông già Noel đổi quà → lượt 3 Mở quà cùng quê → lượt 4 Đổi quà tháng sinh,
-  // lượt 5–9 là 5 ô bốc người theo thứ tự ngẫu nhiên. Hết vòng đầu thì quay ngẫu nhiên hoàn toàn.
-  firstRoundOrder: ["Truyền quà", "Ông già Noel đổi quà", "Mở quà cùng quê", "Đổi quà tháng sinh"],
+  // Vòng 1 (11 lượt, có đủ mọi ô):
+  //   lượt 1 Truyền quà → 2 Đổi quà tháng sinh → 3 Ông già Noel đổi quà → 4 Mở quà cùng quê
+  //   → 5 Quà từ ông già Noel (nằm ở `turns` của ô 10, không ghi ở đây) → 6 Truyền quà lần nữa
+  //   → lượt 7–11 là 5 ô bốc người theo thứ tự ngẫu nhiên.
+  // Từ lượt 12 (vòng 2 trở đi) quay ngẫu nhiên, trừ 2 lượt định sẵn của ô 10.
+  firstRoundOrder: ["Truyền quà", "Đổi quà tháng sinh", "Ông già Noel đổi quà", "Mở quà cùng quê", "Truyền quà"],
 
   // 5 ô bốc người (ô 2–6) dùng chung một danh sách: ai đã được gọi tên ở 1 ô thì không bị gọi lại ở cả 5 ô
   // (người đã out cũng không bị gọi nữa). Vòng quay chỉ hiện 1 người, người đó chọn ai / out hay không thì tự xử lý.
@@ -157,20 +161,16 @@ const config = {
       desc: "Ai có quê ở đây thì mở món quà mình đang cầm.",
       rule: { pick: "hometown" },
     },
-    // Ô 10: không nằm trong vòng đầu, ra đúng 3 lần (chơi khoảng 3 vòng ≈ 30 lượt quay):
-    //   lần 1 — ngay lượt sau khi ô "Chọn 2 người đổi quà" ra (lần đầu tiên của ô đó, trong vòng đầu);
-    //   lần 2 và 3 — khoảng giữa ván: 2 lượt ngẫu nhiên trong lượt 14–20, không ra sát nhau (gap: 3 = giữa 2 lần
-    //   có ít nhất 2 lượt khác), chắc chắn ra đủ trước khi hết lượt 20.
-    // Muốn dời khoảng giữa thì sửa window, ví dụ [12, 22]. Đổi tên ô "Chọn 2 người đổi quà" thì sửa after theo.
+    // Ô 10: ra đúng 3 lần, ở các lượt định sẵn (turns, đếm từ lượt 1 của ván):
+    //   lượt 5 — vòng 1; lượt 13 và 19 — lượt #2 và #8 của vòng 2 (vòng 1 có 11 lượt nên vòng 2 bắt đầu từ lượt 12).
+    // Thêm / bớt ô hoặc sửa firstRoundOrder làm vòng 1 dài ngắn khác đi thì sửa turns theo.
     // Bốc chung danh sách người với 5 ô bốc người nên không gọi lại ai đã được chọn.
     {
       title: "Quà từ ông già Noel",
       desc: "Chúc mừng bạn đã nhận được món quà từ ông già Noel!",
       rule: { pick: "person" },
       limit: 3,
-      after: "Chọn 2 người đổi quà",
-      window: [14, 20],
-      gap: 3,
+      turns: [5, 13, 19],
       pickLabel: "Người nhận quà",
     },
   ],

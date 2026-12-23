@@ -248,6 +248,7 @@ test("gameForPath chọn vòng quay theo đường dẫn, khoá lưu trình duy�
   assert.equal(gameForPath("/khac"), MAIN);
   const main = Object.values(MAIN.keys);
   assert.ok(Object.values(SANTA.keys).every((k) => !main.includes(k)));
+  assert.equal(MAIN.keys.tasks, "xxnoel.tasks.v8", "máy đang lưu bộ ô cũ nhận lịch mới của ô quà");
   assert.equal(MAIN.keys.game, "xxnoel.game.v2", "ván đang chơi ở trang chính không bị mất");
 });
 

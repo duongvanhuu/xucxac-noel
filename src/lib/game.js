@@ -9,12 +9,13 @@
  * Ngoài rule, mỗi ô có thể có:
  *   id:    mã riêng của ô (cần khi nhiều ô trùng tên), dùng để nhớ ô nào đã ra. Không có id thì dùng tên ô.
  *   limit: số lần tối đa vòng quay được dừng ở ô này (không bắt buộc). Đủ lần → ô hết lượt.
+ *   turns: [lượt, lượt…] — ô chỉ ra ở đúng các lượt này (đếm từ lượt 1 của ván), và các lượt này bắt buộc ra ô đó.
  *   after: tên (hoặc id) một ô khác — lần đầu tiên ô này ra là NGAY lượt sau khi ô kia ra. Trước đó không ra.
  *   window: [từ lượt, tới lượt] — các lần (còn lại) của ô chỉ ra trong khoảng lượt này (đếm từ lượt 1 của ván).
  *          Cùng limit: đủ `limit` lượt chắc chắn ra trong khoảng đó, ở các lượt ngẫu nhiên (xem spinPool, windowOdds).
  *   gap:   (đi cùng window) 2 lần trúng cách nhau ít nhất gap lượt. Mặc định 2 = không liền nhau;
  *          3 = giữa 2 lần có ít nhất 2 lượt khác.
- *   Ô có after / window không tính vào vòng đầu.
+ *   Ô có turns / after / window không tính vào vòng đầu.
  * `used` lưu những gì đã ra theo nhóm, ví dụ { chosen: ["Boss Tiến"], month: [7] }.
  */
 
@@ -46,6 +47,9 @@ export const sanitizeWindow = (v) =>
 // gap: khoảng cách tối thiểu (số lượt) giữa 2 lần trúng của ô có window; mặc định 2 = không liền nhau
 export const sanitizeGap = positiveInt;
 export const gapOf = (task) => sanitizeGap(task?.gap) || 2;
+// turns: các lượt (đếm từ lượt 1 của ván) ô bắt buộc ra; trả về mảng tăng dần, không trùng. Sai thì undefined
+export const sanitizeTurns = (v) =>
+  Array.isArray(v) && v.length && v.every(positiveInt) ? [...new Set(v)].sort((a, b) => a - b) : undefined;
 // tên / id ô kích hoạt của `after`; sai thì undefined
 export const sanitizeAfter = (v) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 // ô mà `after` của task trỏ tới (tìm theo id rồi theo tên); không thấy thì -1
@@ -110,7 +114,7 @@ export const availability = (tasks, lists, used) => tasks.map((t) => !isExhauste
  * "Bắt đầu ván mới" xoá luôn. Ghi theo tên (không theo số thứ tự) để thêm / xoá ô giữa ván không làm lệch.
  * Ô hết lượt trước khi kịp ra thì bỏ qua (vòng quay không dừng ở ô hết lượt).
  * Có thể bắt vài ô ra trước theo thứ tự định sẵn (firstRoundOrder trong config.js, xem spinPool).
- * Ô có after / window không thuộc vòng đầu.
+ * Ô có turns / after / window không thuộc vòng đầu.
  */
 export const SEEN = "#cells"; // khoá riêng, không trùng tên nhóm nào trong rule.pool
 // nhật ký lượt quay: mỗi lượt ghi khoá của ô vừa trúng (được lặp) → đếm số lần trúng của ô và số lượt đã quay
@@ -136,15 +140,32 @@ export function undoSpin(before, task, values = []) {
 
 const dropRedo = ({ [REDO]: _redo, [AVOID]: _avoid, ...rest }) => rest;
 
-// ô có lịch riêng (after / window): ra theo lịch, không thuộc vòng đầu
-const scheduled = (task) => !!(sanitizeWindow(task?.window) || sanitizeAfter(task?.after));
+// ô có lịch riêng (turns / after / window): ra theo lịch, không thuộc vòng đầu
+const scheduled = (task) => !!(sanitizeTurns(task?.turns) || sanitizeWindow(task?.window) || sanitizeAfter(task?.after));
 
-// các ô (còn lượt) chưa ra ở vòng đầu; rỗng = vòng đầu đã xong. Ô có after / window không tính vào vòng đầu.
+// các ô (còn lượt) chưa ra ở vòng đầu; rỗng = vòng đầu đã xong. Ô có turns / after / window không tính vào vòng đầu.
 export function firstRoundLeft(tasks, available, used) {
   const seen = new Set(used[SEEN] || []);
   return tasks
     .map((_, i) => i)
     .filter((i) => available[i] !== false && !scheduled(tasks[i]) && !seen.has(cellKey(tasks[i])));
+}
+
+// ô kế tiếp theo order: đi dọc order, bỏ qua các mục đã ra (ô ghi 2 lần trong order thì phải ra 2 lần), ô hết lượt
+// hoặc không có trên vòng quay. Không còn mục nào thì undefined.
+function nextInOrder(tasks, available, log, order) {
+  const played = new Map(); // số lần đã ra còn chưa trừ vào order
+  for (const key of log) played.set(key, (played.get(key) || 0) + 1);
+  for (const key of order) {
+    const n = played.get(key) || 0;
+    if (n) {
+      played.set(key, n - 1);
+      continue;
+    }
+    const i = tasks.findIndex((t, k) => available[k] !== false && !scheduled(t) && cellKey(t) === key);
+    if (i >= 0) return i;
+  }
+  return undefined;
 }
 
 // số lượt còn lại của ô có limit (ô không có limit: 1)
@@ -159,9 +180,12 @@ export const turnsLeft = (task, used) => {
  * - firstRound (mặc định true): còn ô chưa ra ở vòng đầu thì chỉ chọn trong đó.
  *   order: tên (hoặc id) các ô phải ra trước ở vòng đầu, đúng thứ tự này. Ô đầu tiên trong order còn chưa ra (và còn
  *   lượt) là ô duy nhất được chọn; order xong thì các ô còn lại của vòng đầu ra theo thứ tự ngẫu nhiên.
+ *   Một ô ghi 2 lần trong order thì ra 2 lần.
  *   Ô trong order đã ra / hết lượt / không có trên vòng quay thì bỏ qua.
  * - Ngoài vòng đầu, mỗi lượt còn lại của ô có limit là một "lá thăm": ô quà còn 4 lượt có mặt 4 lần trong mảng nên
  *   dễ trúng gấp 4 lần ô còn 1 lượt, như rút ngẫu nhiên 1 lá trong các lá còn lại. Ô không có limit có mặt 1 lần.
+ * - Ô có turns: tới đúng lượt trong turns thì bắt buộc trúng (kể cả giữa vòng đầu, order chạy tiếp ở lượt sau), các lượt
+ *   khác không bao giờ trúng. Lỡ mất một lượt (sửa ô giữa ván…) thì ra bù ngay lượt tới.
  * - Ô có after (chưa ra lần nào): không trúng cho tới khi ô kích hoạt vừa ra ở lượt trước → lượt này bắt buộc trúng
  *   ô có after (kể cả giữa vòng đầu).
  * - Ô có window [từ, tới]: trước lượt "từ" không bao giờ trúng. Trong khoảng, r lượt còn lại của ô rơi ngẫu nhiên vào
@@ -203,12 +227,18 @@ export function spinPool(tasks, available, used, { firstRound = true, order = []
   const redo = used[REDO]?.[0];
   const again = redo === undefined ? undefined : all.find((i) => cellKey(tasks[i]) === redo);
   if (again !== undefined) return [again];
-  const due = []; // ô có after vừa được kích hoạt: bắt buộc trúng lượt này
+  const due = []; // ô có turns tới lượt / ô có after vừa được kích hoạt: bắt buộc trúng lượt này
   // ô có window đang trong khoảng: { i, num, den } — khả năng trúng ở lượt này (windowOdds)
   const timed = [];
   const waiting = new Set(); // ô có lịch chưa tới lượt, hoặc đang trong khoảng (tính riêng ở dưới)
   for (const i of all) {
     const t = tasks[i];
+    const turns = sanitizeTurns(t.turns);
+    if (turns) {
+      waiting.add(i);
+      if (hitCount(used, t) < turns.filter((n) => n <= spin).length) due.push(i);
+      continue;
+    }
     if (sanitizeAfter(t.after) && hitCount(used, t) === 0) {
       waiting.add(i);
       const trigger = afterIndex(tasks, t);
@@ -226,7 +256,7 @@ export function spinPool(tasks, available, used, { firstRound = true, order = []
 
   // phần thường: vòng đầu (theo order) hoặc rút thăm theo số lượt còn lại; không gồm ô có window chưa hết khoảng
   const left = firstRound ? firstRoundLeft(tasks, available, used) : [];
-  const next = order.map((key) => left.find((i) => cellKey(tasks[i]) === key)).find((i) => i !== undefined);
+  const next = firstRound ? nextInOrder(tasks, available, log, order) : undefined;
   const base =
     next !== undefined
       ? [next]
@@ -324,9 +354,11 @@ export function ruleLabel(tasks, i) {
   }
   const limit = sanitizeLimit(tasks[i]?.limit);
   if (limit) parts.push(`${parts.length ? "ô" : "Ô"} này ra tối đa ${limit} lần`);
+  const cap = (s) => (parts.length ? s : s[0].toUpperCase() + s.slice(1));
+  const turns = sanitizeTurns(tasks[i]?.turns);
+  if (turns) return [...parts, cap(`chỉ ra đúng ở lượt ${turns.join(", ")}`)].join(" · ");
   const after = sanitizeAfter(tasks[i]?.after);
   const w = sanitizeWindow(tasks[i]?.window);
-  const cap = (s) => (parts.length ? s : s[0].toUpperCase() + s.slice(1));
   if (after) {
     const j = afterIndex(tasks, tasks[i]);
     parts.push(cap(`lần đầu ra ngay sau ô ${j >= 0 ? `${j + 1} (${tasks[j].title})` : `"${after}"`}`));

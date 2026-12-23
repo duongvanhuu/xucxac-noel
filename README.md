@@ -42,23 +42,28 @@ Mỗi ô có thể có `rule` trong `src/config.js` (chỉ sửa ở file này):
 | 7. Đổi quà tháng sinh | bốc 1 tháng 1–12 | tháng đã ra thì không lặp lại |
 | 8. Ông già Noel đổi quà | — | chỉ hiện tên ô |
 | 9. Mở quà cùng quê | bốc 1 quê trong `hometowns` | quê đã ra thì không lặp lại |
-| 10. Quà từ ông già Noel | bốc 1 người (thẻ ghi “Người nhận quà”) | đúng **3 lần**, theo lịch riêng (xem dưới); chung danh sách với ô 2–6 |
+| 10. Quà từ ông già Noel | bốc 1 người (thẻ ghi “Người nhận quà”) | đúng **3 lần**, ở lượt 5, 13, 19 (xem dưới); chung danh sách với ô 2–6 |
 
 - **Ô 2–6 và ô 10:** vòng quay chỉ gọi tên 1 người; người đó chọn ai, có out hay không thì mọi người tự xử lý.
   6 ô dùng chung một danh sách nên cả ván không ai bị gọi tên 2 lần (người đã out cũng không bị gọi lại).
-- **Vòng đầu:** mỗi ô ra đủ 1 lượt trước, rồi vòng quay mới dừng ngẫu nhiên hoàn toàn.
-  Thứ tự vòng đầu (`firstRoundOrder` trong `src/config.js`): lượt 1 **Truyền quà** → lượt 2 **Ông già Noel đổi quà** →
-  lượt 3 **Mở quà cùng quê** → lượt 4 **Đổi quà tháng sinh**; tiếp theo là 5 ô bốc người, thứ tự ngẫu nhiên.
+- **Vòng 1 (11 lượt):** mọi ô đều ra, 6 lượt đầu theo thứ tự định sẵn:
+  1. Truyền quà
+  2. Đổi quà tháng sinh
+  3. Ông già Noel đổi quà
+  4. Mở quà cùng quê
+  5. Quà từ ông già Noel
+  6. Truyền quà (lần 2)
+
+  Lượt 7–11 là 5 ô bốc người (ô 2–6), thứ tự ngẫu nhiên. Từ lượt 12 (vòng 2 trở đi) quay ngẫu nhiên, trừ 2 lượt
+  định sẵn của ô 10. Thứ tự nằm ở `firstRoundOrder` trong `src/config.js` (ghi một ô 2 lần thì ra 2 lần); riêng ô 10
+  nằm ở `turns` của ô đó.
   Lượt ở vòng đầu vẫn bốc người / tháng / quê và trừ lượt như mọi lượt khác.
   Ô đã hết lượt trước khi kịp ra thì bỏ qua. Ô thêm mới hoặc đổi tên giữa ván được tính là chưa ra.
-- **Ô 10 Quà từ ông già Noel** không thuộc vòng đầu và có lịch riêng (tính cho ván khoảng 3 vòng ≈ 30 lượt quay):
-  - lần 1: **ngay lượt sau** khi ô **Chọn 2 người đổi quà** ra (`after` trong `src/config.js`). Ô đó ra ở lượt 5–9
-    nên ô quà chen vào giữa vòng đầu, ở lượt 6–10; vòng đầu chạy tiếp sau đó.
-  - lần 2 và 3: khoảng giữa ván, 2 lượt ngẫu nhiên trong **lượt 14–20** (`window: [14, 20]`), không ra sát nhau:
-    giữa 2 lần có ít nhất 2 lượt khác (`gap: 3`), ví dụ 14 & 17, 15 & 20. Chắc chắn ra đủ trước khi hết lượt 20.
-    Muốn dời khoảng giữa thì sửa `window`, ví dụ `[12, 22]`; muốn xa nhau hơn thì tăng `gap`.
+- **Ô 10 Quà từ ông già Noel** ra đúng 3 lần, ở các lượt định sẵn (`turns: [5, 13, 19]` trong `src/config.js`):
+  - lượt 5: vòng 1.
+  - lượt 13 và 19: lượt #2 và #8 của vòng 2 (vòng 1 có 11 lượt nên vòng 2 bắt đầu từ lượt 12).
   - Ngoài các lượt đó, vòng quay không dừng ở ô 10. Đủ 3 lần thì ô bị làm mờ.
-  - Đổi tên ô Chọn 2 người đổi quà thì sửa `after` theo; nếu không, cả 3 lần quà đều rơi vào lượt 14–20.
+  - Thêm / bớt ô làm vòng 1 dài ngắn khác đi thì sửa `turns` theo.
   - Lịch đếm theo lượt của ván, nên trước giờ chơi nhớ bấm ⚙ → **Bắt đầu ván mới** để đếm lại từ lượt 1.
 - Ô hết lượt bị làm mờ, đóng dấu “HẾT LƯỢT”, và vòng quay không dừng ở đó nữa.
 - Danh sách 50 người (`players`) và danh sách quê (`hometowns`) nằm trong `src/config.js`; cũng sửa được trong ⚙ (mỗi dòng một tên).
@@ -98,7 +103,7 @@ Trang này **không bốc tên**: quay trúng ô nào thì thẻ kết quả ch�
 - Luật từng trò chơi (bốc mấy người, ai thắng) ghi ở `desc` của ô, chỉ hiện trong ⚙ cho MC đọc.
 - Trường mới trong ô (dùng được ở cả hai trang): `id` (mã riêng, cần khi nhiều ô trùng tên), `rule.count`
   (số người bốc một lượt), `limit` (số lần tối đa ô được trúng), `pickLabel` (nhãn trên tên được bốc),
-  `after` / `window` (lịch riêng của ô, xem ô 10 trang chính).
+  `turns` (các lượt ô bắt buộc ra, xem ô 10 trang chính), `after` / `window` (lịch riêng kiểu khác, xem đầu `src/config.js`).
 - Thêm đường dẫn mới: khai báo trong `src/games.js` và thêm vào `vercel.json` (để Vercel trả về `index.html`).
 
 ## Phím tắt

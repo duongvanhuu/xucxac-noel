@@ -297,6 +297,7 @@ function SettingsForm({ tasks, lists, used, firstRound, defaults, theme, onTheme
             desc: t.desc.trim(),
             ...(t.rule ? { rule: t.rule } : {}),
             ...(t.limit ? { limit: t.limit } : {}),
+            ...(t.turns ? { turns: t.turns } : {}),
             ...(t.after ? { after: t.after } : {}),
             ...(t.window ? { window: t.window } : {}),
             ...(t.gap ? { gap: t.gap } : {}),
@@ -370,7 +371,7 @@ function SettingsForm({ tasks, lists, used, firstRound, defaults, theme, onTheme
                 value={t.desc}
                 onChange={(e) => update(i, { desc: e.target.value })}
               />
-              {(t.rule || t.limit || t.after || t.window) && <p className="s-rule">{ruleLabel(draft, i)}</p>}
+              {(t.rule || t.limit || t.turns || t.after || t.window) && <p className="s-rule">{ruleLabel(draft, i)}</p>}
             </div>
             <button
               type="button"

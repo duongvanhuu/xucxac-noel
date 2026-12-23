@@ -13,6 +13,7 @@ import {
   sanitizeRule,
   sanitizeAfter,
   sanitizeGap,
+  sanitizeTurns,
   sanitizeWindow,
   spinPool,
   undoSpin,
@@ -30,8 +31,8 @@ import ResultsPanel from "./components/ResultsPanel.jsx";
 import Wheel from "./components/Wheel.jsx";
 
 const HISTORY_MAX = 100;
-// ô = { id?, title, desc, rule?, limit?, window?, pickLabel? } — rule là luật bốc người / tháng / quê, limit là số
-// lần ô được trúng, window là khoảng lượt ô được ra (xem src/config.js); id là mã riêng của ô khi nhiều ô trùng tên;
+// ô = { id?, title, desc, rule?, limit?, turns?, window?, pickLabel? } — rule là luật bốc người / tháng / quê, limit là số
+// lần ô được trúng, turns là các lượt ô bắt buộc ra, window là khoảng lượt ô được ra (xem src/config.js); id là mã riêng của ô khi nhiều ô trùng tên;
 // pickLabel là nhãn trên tên được bốc
 const text = (v) => (typeof v === "string" && v.trim() ? v.trim() : "");
 const cleanTask = (t, i) => {
@@ -39,6 +40,7 @@ const cleanTask = (t, i) => {
   const limit = sanitizeLimit(t?.limit);
   const window = sanitizeWindow(t?.window);
   const gap = sanitizeGap(t?.gap);
+  const turns = sanitizeTurns(t?.turns);
   const after = sanitizeAfter(t?.after);
   const id = text(t?.id);
   const pickLabel = text(t?.pickLabel);
@@ -48,6 +50,7 @@ const cleanTask = (t, i) => {
     desc: String(t?.desc || ""),
     ...(rule ? { rule } : {}),
     ...(limit ? { limit } : {}),
+    ...(turns ? { turns } : {}),
     ...(after ? { after } : {}),
     ...(window ? { window } : {}),
     ...(gap ? { gap } : {}),
@@ -174,6 +177,7 @@ const OLD_KEYS = [
   "xxnoel.tasks.v4",
   "xxnoel.tasks.v5",
   "xxnoel.tasks.v6",
+  "xxnoel.tasks.v7",
   "xxnoel.hometowns.v1",
   "xxnoel.game.v1",
   "xxnoel.history.v1",
