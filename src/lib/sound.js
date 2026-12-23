@@ -1,6 +1,7 @@
-// Âm thanh tổng hợp bằng WebAudio — không cần file nhạc.
+// Âm thanh bằng WebAudio: tiếng quay và chuông kết quả tổng hợp bằng code, nhạc nền là file mp3 (config.music).
 let muted = false;
 let actx = null;
+let warm = false; // màn mở đầu đã xong (warmUpAudio đã chạy)
 
 export function setMuted(value) {
   muted = value;
@@ -20,10 +21,22 @@ function audio() {
 // Tạo AudioContext sẵn lúc trang đang rảnh: lần tạo đầu tiên chặn trang ~250 ms,
 // nếu để tới lúc bấm QUAY thì vòng quay bị khựng. Context tạo sẵn ở trạng thái "suspended",
 // audio() sẽ resume() nó trong lần bấm QUAY (có thao tác người dùng nên trình duyệt cho phép).
+// Từ lúc này nhạc nền cũng được phép tải và phát (trước đó thì chờ, để màn mở đầu không bị khựng).
 export function warmUpAudio() {
-  if (actx || muted) return;
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (AC) actx = new AC();
+  if (!warm) {
+    warm = true;
+    // trình duyệt chặn tự phát nhạc: thao tác đầu tiên trên trang mở khoá âm thanh, nhạc đang chờ sẵn sẽ vang lên
+    for (const type of ["click", "keydown"]) document.addEventListener(type, unlock);
+  }
+  if (!actx && !muted) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) actx = new AC();
+  }
+  startMusic();
+}
+
+function unlock() {
+  if (actx && actx.state !== "running") actx.resume();
 }
 
 // tiếng "tách" khi kim gạt qua vách ngăn
@@ -84,6 +97,8 @@ function bell(ctx, freq, when, dur) {
   });
 }
 
+let chimeEnd = 0; // lúc đoạn chuông gần nhất kêu xong (giờ của AudioContext) — nhạc nền chờ tới đây mới phát
+
 // "Jingle Bells" (1857, public domain): E E E | E E E | E G C D | E
 export function playChime() {
   const ctx = audio();
@@ -97,4 +112,73 @@ export function playChime() {
     jingle(ctx, t, 0.35);
     t += len * beat;
   });
+  chimeEnd = t;
+}
+
+/*
+ * Nhạc nền: lặp liên tục, mỗi lần phát lại đều từ đầu. Chuông kết quả đang kêu thì chờ chuông xong mới phát.
+ * Dùng WebAudio thay cho thẻ <audio loop>: file mp3 có khoảng lặng ở hai đầu, <audio> lặp sẽ khựng mỗi vòng;
+ * ở đây lặp đúng giữa 2 điểm track.loop nên liền mạch.
+ * track = { src, volume, loop: [từ giây, tới giây] } (config.music); không có loop thì lặp cả file.
+ */
+let wanted = null; // bài app đang muốn phát; null = không phát
+let playing = null; // { src, gain } đang phát
+let loading = null; // { src, promise } — file đã / đang tải và giải mã, dùng lại cho các lần sau
+
+export function playMusic(track) {
+  wanted = track;
+  if (warm) startMusic();
+}
+
+export function stopMusic() {
+  wanted = null;
+  if (!playing) return;
+  const { src, gain } = playing;
+  playing = null;
+  const t = actx.currentTime;
+  if (actx.state !== "running") {
+    src.stop(0); // chưa phát ra tiếng nào: bỏ luôn, để lúc âm thanh mở khoá không lọt ra một đoạn
+    return;
+  }
+  gain.gain.setValueAtTime(gain.gain.value, t);
+  gain.gain.linearRampToValueAtTime(0, t + 0.25);
+  src.stop(t + 0.3); // nhạc còn đang chờ chuông mà dừng trước giờ phát thì không phát nữa
+}
+
+function loadMusic(ctx, src) {
+  if (loading?.src !== src) {
+    const promise = fetch(src)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((data) => ctx.decodeAudioData(data));
+    loading = { src, promise };
+  }
+  return loading.promise;
+}
+
+async function startMusic() {
+  const track = wanted;
+  if (!track || playing) return;
+  const ctx = audio();
+  if (!ctx) return;
+  let buffer;
+  try {
+    buffer = await loadMusic(ctx, track.src);
+  } catch (e) {
+    loading = null; // lần sau thử tải lại
+    console.warn("Không tải được nhạc nền:", track.src, e);
+    return;
+  }
+  // trong lúc tải: đã bấm quay / tắt âm thanh, hoặc một lần gọi khác đã phát rồi
+  if (wanted !== track || playing || muted) return;
+  const src = ctx.createBufferSource();
+  const [from, to] = track.loop || [0, 0]; // 0, 0 = lặp cả file
+  src.buffer = buffer;
+  src.loop = true;
+  src.loopStart = from;
+  src.loopEnd = to;
+  const gain = ctx.createGain();
+  gain.gain.value = track.volume ?? 1;
+  src.connect(gain).connect(ctx.destination);
+  src.start(Math.max(ctx.currentTime, chimeEnd), from);
+  playing = { src, gain };
 }

@@ -26,6 +26,8 @@ npm run preview    # xem thử bản build
   lúc đang quay hay lúc thẻ kết quả đang mở), cảnh mới hiện dần chồng lên cảnh cũ nên không chớp.
 - **Cây thông ảnh thật:** bỏ một file PNG nền trong suốt vào `public/assets/`,
   rồi điền `treeImage: "/assets/ten-file.png"` trong `src/config.js`.
+- **Nhạc nền:** `music` trong `src/config.js`. Lặp liên tục, bấm QUAY thì dừng, có kết quả và chuông kêu xong
+  (khoảng 3 giây) thì phát lại từ đầu. Trình duyệt chặn tự phát nhạc, nên sau khi mở trang phải bấm hoặc gõ phím một lần thì nhạc mới vang lên.
 
 ## Luật đổi quà
 
@@ -110,7 +112,7 @@ Trang này **không bốc tên**: quay trúng ô nào thì thẻ kết quả ch�
 
 - `Space` hoặc bấm vào vòng quay: quay
 - `F`: bật/tắt toàn màn hình (dùng cho máy chiếu)
-- `M`: bật/tắt âm thanh
+- `M`: bật/tắt âm thanh (cả nhạc nền)
 - Rê chuột lên các nút góc trên phải để xem tên nút và phím tắt
 - `Esc`: đóng thẻ kết quả
 
@@ -158,7 +160,7 @@ src/lib/galaxy.js           ← trời Đêm tuyết như ảnh chụp: Ngân H�
 src/lib/skyjob.js           ← điều phối worker vẽ trời: bỏ việc cũ khi cửa sổ đổi cỡ, tự vẽ trên luồng chính nếu worker hỏng (có kiểm tra trong npm test)
 src/lib/math.js             ← hàm toán nhỏ dùng chung (clamp01, smooth)
 src/lib/pine.js             ← vẽ lá kim bằng SVG cho bản dự phòng
-src/lib/sound.js            ← âm thanh tổng hợp (không cần file nhạc)
+src/lib/sound.js            ← tiếng quay, chuông kết quả (tổng hợp) và nhạc nền (file mp3)
 src/styles.css              ← toàn bộ CSS, gồm 3 bộ giao diện
 ```
 

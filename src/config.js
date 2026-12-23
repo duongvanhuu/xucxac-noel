@@ -38,6 +38,17 @@ const config = {
   // rồi điền đường dẫn, ví dụ "/assets/cay-thong.png". Để trống = dùng cây vẽ.
   treeImage: "",
 
+  // Nhạc nền (cả hai trang): lặp liên tục, bấm QUAY thì dừng, có kết quả và chuông kêu xong thì phát lại từ đầu.
+  // Đổi bài: bỏ file mp3 vào public/assets/ rồi sửa src, và bỏ dòng loop (lặp cả file). Để src: "" = không có nhạc.
+  //   volume: 0 → 1.
+  //   loop: [từ giây, tới giây] — bài này đúng 32 phách ở nhịp 130 (14,769 giây), bỏ khoảng lặng ở hai đầu file mp3
+  //         để vòng lặp không bị khựng.
+  music: {
+    src: "/assets/hot_dope-christmas-loop-127095.mp3",
+    volume: 0.5,
+    loop: [0.025, 14.794],
+  },
+
   // 47 người tham gia — mỗi dòng một người (cũng sửa được trong ⚙)
   players: [
     "Boss Tiến",

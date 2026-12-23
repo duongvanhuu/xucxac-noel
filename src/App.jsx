@@ -21,7 +21,7 @@ import {
 } from "./lib/game.js";
 import { reduceMotion, useStoredState } from "./lib/hooks.js";
 import { autoQuality, lighter, rememberAuto, validQuality, watchFrames } from "./lib/quality.js";
-import { playChime, setMuted as setSoundMuted, warmUpAudio } from "./lib/sound.js";
+import { playChime, playMusic, setMuted as setSoundMuted, stopMusic, warmUpAudio } from "./lib/sound.js";
 import { HistoryDialog, ResultDialog, SettingsDialog } from "./components/Dialogs.jsx";
 import { Garland, Ground } from "./components/Scenery.jsx";
 import Scene3D from "./components/Scene3D.jsx";
@@ -283,6 +283,14 @@ export default function App({ game, onSwitchGame }) {
     return () => clearTimeout(timer);
   }, []);
 
+  // nhạc nền: bấm QUAY thì dừng; vòng quay dừng, chuông kết quả kêu xong thì phát lại từ đầu (playMusic tự chờ chuông),
+  // rồi chạy liền mạch qua lúc thẻ kết quả mở, đóng thẻ, mở ⚙… cho tới lần quay sau.
+  useEffect(() => {
+    if (spinning || muted || !config.music?.src) return undefined;
+    playMusic(config.music);
+    return stopMusic;
+  }, [spinning, muted]);
+
   const lists = useMemo(
     () => ({ players: storedPlayers ?? defaults.players, hometowns: storedTowns ?? defaults.hometowns }),
     [storedPlayers, storedTowns, defaults]
@@ -354,14 +362,17 @@ export default function App({ game, onSwitchGame }) {
     const onKey = (e) => {
       const tag = e.target?.tagName || "";
       if (tag === "INPUT" || tag === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
+      // M dùng được cả lúc thẻ kết quả đang mở: nhạc nền phát cả lúc đó, MC cần tắt được để nói
+      if (e.key === "m" || e.key === "M") {
+        setMuted((m) => !m);
+        return;
+      }
       if (document.querySelector("dialog[open]")) return;
       if (e.code === "Space") {
         e.preventDefault();
         wheel.current?.spin();
       } else if (e.key === "f" || e.key === "F") {
         toggleFullscreen();
-      } else if (e.key === "m" || e.key === "M") {
-        setMuted((m) => !m);
       }
     };
     document.addEventListener("keydown", onKey);
