@@ -28,6 +28,8 @@ class FakeContext {
     ctxs.push(this);
   }
   resume() { this.resumed = true; return Promise.resolve(); }
+  addEventListener(type, fn) { if (type === "statechange") this.onRun = fn; }
+  run() { this.state = "running"; this.onRun?.(); } // trình duyệt cho phép phát tiếng
   createGain() { return node({ gain: new FakeParam() }); }
   createBiquadFilter() { return node({ frequency: {}, Q: {} }); }
   createOscillator() { return node({ frequency: {}, start() {}, stop() {} }); }
@@ -208,4 +210,33 @@ test("nhạc nền trong config: file có thật, điểm lặp dài đúng 32 p
   assert.ok(Math.abs(to - from - (32 * 60) / 130) < 0.001);
   assert.ok(from >= 0 && to <= 14.811, "nằm trong độ dài file");
   assert.ok(config.music.volume > 0 && config.music.volume <= 1);
+});
+
+test("mở trang: openAudio tải sẵn nhạc ngay; trang vừa hiện là phát, không chờ màn mở đầu", async () => {
+  sound.openAudio(TRACK);
+  await settle();
+  assert.equal(fetched.length, 1);
+  assert.equal(playing().length, 0, "chưa vào trang thì chưa phát");
+  sound.playMusic(TRACK);
+  await settle();
+  assert.equal(playing().length, 1);
+  assert.equal(fetched.length, 1);
+});
+
+test("openAudio chỉ xong khi trình duyệt cho phát tiếng: bị chặn thì chờ tới thao tác đầu tiên", async () => {
+  let ok = false;
+  sound.openAudio(TRACK).then(() => (ok = true));
+  await settle();
+  assert.equal(ok, false, "đang bị chặn");
+  ctxs[0].resumed = false;
+  gesture("click");
+  assert.equal(ctxs[0].resumed, true);
+  ctxs[0].run();
+  await settle();
+  assert.equal(ok, true);
+});
+
+test("openAudio: trình duyệt không có AudioContext thì xong luôn, không giữ người dùng ở màn Bắt đầu", async () => {
+  globalThis.window = {};
+  await sound.openAudio(TRACK);
 });

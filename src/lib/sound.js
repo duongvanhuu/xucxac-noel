@@ -1,7 +1,7 @@
 // Âm thanh bằng WebAudio: tiếng quay và chuông kết quả tổng hợp bằng code, nhạc nền là file mp3 (config.music).
 let muted = false;
 let actx = null;
-let warm = false; // màn mở đầu đã xong (warmUpAudio đã chạy)
+let warm = false; // đã được phép tạo AudioContext, tải và phát nhạc (warmUpAudio / openAudio đã chạy)
 
 export function setMuted(value) {
   muted = value;
@@ -37,6 +37,21 @@ export function warmUpAudio() {
 
 function unlock() {
   if (actx && actx.state !== "running") actx.resume();
+}
+
+// Gọi ngay lúc mở trang, trước khi dựng trang chính (xem main.jsx): tạo AudioContext và tải sẵn nhạc nền để vào trang
+// là có nhạc ngay. Promise xong khi trình duyệt cho phát tiếng: ngay lập tức nếu trang được phép tự phát, không thì
+// sau lần bấm đầu tiên.
+export function openAudio(track) {
+  warmUpAudio();
+  const ctx = actx;
+  if (!ctx) return Promise.resolve();
+  loadMusic(ctx, track.src).catch(() => (loading = null)); // lỗi thì startMusic tải lại và báo
+  return new Promise((resolve) => {
+    const check = () => ctx.state === "running" && resolve();
+    ctx.addEventListener("statechange", check);
+    check();
+  });
 }
 
 // tiếng "tách" khi kim gạt qua vách ngăn
