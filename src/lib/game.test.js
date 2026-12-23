@@ -289,9 +289,9 @@ test("bộ ô trong config: 5 ô bốc 1 người + ô quà dùng chung danh sá
   for (const i of [...personCells, gift]) assert.equal(isExhausted(tasks[i], l, used), true);
 });
 
-test("danh sách quê trong config: 9 quê, không trùng, không có Hà Nội", () => {
+test("danh sách quê trong config: 6 quê, không trùng, không có Hà Nội", () => {
   const towns = cleanList(config.hometowns);
-  assert.equal(towns.length, 9);
+  assert.equal(towns.length, 6);
   assert.ok(!towns.includes("Hà Nội"));
   assert.equal(towns.length, config.hometowns.length);
 });

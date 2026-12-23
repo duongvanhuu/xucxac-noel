@@ -38,7 +38,7 @@ const config = {
   // rồi điền đường dẫn, ví dụ "/assets/cay-thong.png". Để trống = dùng cây vẽ.
   treeImage: "",
 
-  // 50 người tham gia — mỗi dòng một người (cũng sửa được trong ⚙)
+  // 47 người tham gia — mỗi dòng một người (cũng sửa được trong ⚙)
   players: [
     "Boss Tiến",
     "Mai Diệu Ly",
@@ -78,10 +78,8 @@ const config = {
     "Ngô Văn Chiến",
     "Nguyễn Công Phương Anh",
     "Nguyễn Lê Minh Anh",
-    "Trần Minh Quân",
     "Bùi Hạnh Dung",
     "Nguyễn Hoàng Bảo Trân",
-    "Nguyễn Hà Trang",
     "Nguyễn Trần Phương Linh",
     "Trần Huy Hoàng",
     "Trần Thị Hồng Ngọc",
@@ -89,13 +87,12 @@ const config = {
     "Nguyễn Thục Anh",
     "Lê Mai Ngọc Diệp",
     "Trần Thị Phước Hải",
-    "Nguyễn Gia Linh",
   ],
 
   // các quê cho ô "Mở quà cùng quê" — mỗi quê một dòng, không lặp (cũng sửa được trong ⚙).
   // Không có Hà Nội: quá nhiều người (11) cùng mở quà một lúc.
   // Tên tỉnh sau sáp nhập (1/7/2025): Hải Dương → Hải Phòng, Nam Định → Ninh Bình, Thái Bình → Hưng Yên,
-  // Bắc Giang → Bắc Ninh, Vĩnh Phúc / Hoà Bình → Phú Thọ, Yên Bái → Lào Cai. Số trong ngoặc: số người cùng quê.
+  // Bắc Giang → Bắc Ninh, Vĩnh Phúc / Hoà Bình → Phú Thọ. Số trong ngoặc: số người cùng quê.
   hometowns: [
     "Bắc Ninh", // 5
     "Hải Phòng", // 5
@@ -103,9 +100,6 @@ const config = {
     "Hưng Yên", // 3
     "Nghệ An", // 3
     "Phú Thọ", // 3
-    "Lào Cai", // 2
-    "Quảng Ninh", // 1
-    "Thanh Hóa", // 1
   ],
 
   // Vòng 1 (11 lượt, có đủ mọi ô):

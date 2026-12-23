@@ -66,7 +66,7 @@ Mỗi ô có thể có `rule` trong `src/config.js` (chỉ sửa ở file này):
   - Thêm / bớt ô làm vòng 1 dài ngắn khác đi thì sửa `turns` theo.
   - Lịch đếm theo lượt của ván, nên trước giờ chơi nhớ bấm ⚙ → **Bắt đầu ván mới** để đếm lại từ lượt 1.
 - Ô hết lượt bị làm mờ, đóng dấu “HẾT LƯỢT”, và vòng quay không dừng ở đó nữa.
-- Danh sách 50 người (`players`) và danh sách quê (`hometowns`) nằm trong `src/config.js`; cũng sửa được trong ⚙ (mỗi dòng một tên).
+- Danh sách 47 người (`players`) và danh sách quê (`hometowns`) nằm trong `src/config.js`; cũng sửa được trong ⚙ (mỗi dòng một tên).
 - ⚙ → **Tình hình ván** cho biết vòng đầu còn ô nào chưa ra, ai / tháng nào / quê nào đã ra; **Bắt đầu ván mới** xoá
   những thứ đó cùng lịch sử quay.
 - Kết quả bốc được lưu trên trình duyệt ngay khi vòng quay dừng, tải lại trang không mất.
